@@ -19,7 +19,15 @@ type CreateAttributeReq struct {
 type CreateAttributeGroup struct {
 	Name     string `json:"group_name"`
 	ModelUid string `json:"model_uid"`
-	Index    int64  `json:"index"`
+}
+
+type DeleteAttributeGroupReq struct {
+	ID int64 `json:"id"`
+}
+
+type RenameAttributeGroupReq struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 type ListAttributeGroupReq struct {
@@ -47,6 +55,19 @@ type UpdateAttributeReq struct {
 	Option    interface{} `json:"option"`
 }
 
+// SortAttributeReq 拖拽排序请求
+type SortAttributeReq struct {
+	ID             int64 `json:"id"`              // 被拖拽的属性 ID
+	TargetGroupID  int64 `json:"target_group_id"` // 目标分组 ID
+	TargetPosition int64 `json:"target_position"` // 目标位置 (0-based，前端列表顺序)
+}
+
+// SortAttributeGroupReq 属性组拖拽排序请求
+type SortAttributeGroupReq struct {
+	ID             int64 `json:"id"`              // 被拖拽的属性组 ID
+	TargetPosition int64 `json:"target_position"` // 目标位置 (0-based，前端列表顺序)
+}
+
 type Attribute struct {
 	ID        int64       `json:"id"`
 	ModelUid  string      `json:"model_uid"`
@@ -58,7 +79,7 @@ type Attribute struct {
 	Link      bool        `json:"link"`
 	Display   bool        `json:"display"`
 	Option    interface{} `json:"option"`
-	Index     int64       `json:"index"`
+	Index     int64       `json:"sort_key"`
 	Builtin   bool        `json:"builtin"`
 }
 
@@ -66,7 +87,7 @@ type AttributeGroup struct {
 	GroupName string `json:"group_name"`
 	ModelUid  string `json:"model_uid"`
 	GroupId   int64  `json:"group_id"`
-	Index     int64  `json:"index"`
+	Index     int64  `json:"sort_key"`
 }
 
 // CustomAttributeFieldColumnsReq 排序并展示数据
@@ -88,7 +109,7 @@ type AttributeList struct {
 	GroupId    int64       `json:"group_id"`
 	GroupName  string      `json:"group_name"`
 	Expanded   bool        `json:"expanded"`
-	Index      int64       `json:"index"`
+	Index      int64       `json:"sort_key"`
 	Total      int         `json:"total"`
 	Attributes []Attribute `json:"attributes,omitempty"`
 }
@@ -128,7 +149,7 @@ func toAttributeVo(attr domain.Attribute) Attribute {
 		Display:   attr.Display,
 		Option:    attr.Option,
 		Secure:    attr.Secure,
-		Index:     attr.Index,
+		Index:     attr.SortKey,
 		Builtin:   attr.Builtin,
 	}
 }

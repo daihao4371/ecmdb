@@ -38,8 +38,14 @@ type HistoryReq struct {
 }
 
 type PassOrderReq struct {
-	TaskId  int    `json:"task_id"`
-	Comment string `json:"comment"`
+	TaskId    int                    `json:"task_id"`
+	Comment   string                 `json:"comment"`
+	ExtraData map[string]interface{} `json:"extra_data"`
+}
+
+type TaskFormConfigReq struct {
+	WorkflowId int64 `json:"workflow_id"`
+	TaskId     int   `json:"task_id"`
 }
 
 type RejectOrderReq struct {
@@ -112,6 +118,14 @@ type TaskRecord struct {
 	Comment      string              `json:"comment"`       // 评论
 	IsFinished   int                 `json:"is_finished"`   // 0:任务未完成 1:处理完成
 	FinishedTime *database.LocalTime `json:"finished_time"` // 处理任务时间
+	FormValues   []FormValue         `json:"form_values"`   // 提交的表单记录
+}
+
+type FormValue struct {
+	Name  string      `json:"name"`  // 字段名
+	Key   string      `json:"key"`   // 字段 key
+	Type  string      `json:"type"`  // 字段类型
+	Value interface{} `json:"value"` // 字段值
 }
 
 type RetrieveTaskRecords struct {

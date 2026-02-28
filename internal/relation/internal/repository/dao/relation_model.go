@@ -32,6 +32,15 @@ type RelationModelDAO interface {
 
 	// FindModelDiagramBySrcUids 查询模型拓扑图
 	FindModelDiagramBySrcUids(ctx context.Context, srcUids []string) ([]ModelRelation, error)
+
+	// CountByRelationTypeUid 根据关联类型 UID 获取数量
+	CountByRelationTypeUid(ctx context.Context, uid string) (int64, error)
+
+	// GetByID 根据 ID 获取数据
+	GetByID(ctx context.Context, id int64) (ModelRelation, error)
+
+	// UpdateModelRelation 更新模型关联关系
+	UpdateModelRelation(ctx context.Context, mr ModelRelation) (int64, error)
 }
 
 func NewRelationModelDAO(db *mongox.Mongo) RelationModelDAO {
@@ -199,6 +208,46 @@ func (dao *modelDAO) DeleteModelRelation(ctx context.Context, id int64) (int64, 
 	}
 
 	return result.DeletedCount, nil
+}
+
+func (dao *modelDAO) CountByRelationTypeUid(ctx context.Context, uid string) (int64, error) {
+	col := dao.db.Collection(ModelRelationCollection)
+	filter := bson.M{"relation_type_uid": uid}
+	count, err := col.CountDocuments(ctx, filter)
+	if err != nil {
+		return 0, fmt.Errorf("关联引用统计错误: %w", err)
+	}
+	return count, nil
+}
+
+func (dao *modelDAO) GetByID(ctx context.Context, id int64) (ModelRelation, error) {
+	col := dao.db.Collection(ModelRelationCollection)
+	filter := bson.M{"id": id}
+	var res ModelRelation
+	if err := col.FindOne(ctx, filter).Decode(&res); err != nil {
+		return ModelRelation{}, fmt.Errorf("查询错误: %w", err)
+	}
+	return res, nil
+}
+
+func (dao *modelDAO) UpdateModelRelation(ctx context.Context, mr ModelRelation) (int64, error) {
+	col := dao.db.Collection(ModelRelationCollection)
+	filter := bson.M{"id": mr.Id}
+	update := bson.M{
+		"$set": bson.M{
+			"source_model_uid":  mr.SourceModelUid,
+			"target_model_uid":  mr.TargetModelUid,
+			"relation_type_uid": mr.RelationTypeUid,
+			"relation_name":     mr.RelationName,
+			"mapping":           mr.Mapping,
+			"utime":             time.Now().UnixMilli(),
+		},
+	}
+	res, err := col.UpdateOne(ctx, filter, update)
+	if err != nil {
+		return 0, fmt.Errorf("更新文档错误: %w", err)
+	}
+	return res.ModifiedCount, nil
 }
 
 type ModelRelation struct {

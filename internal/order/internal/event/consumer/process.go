@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"time"
 
 	"github.com/Bunny3th/easy-workflow/workflow/engine"
 	"github.com/Duke1616/ecmdb/internal/order/internal/event"
@@ -42,6 +43,7 @@ func (c *ProcessEventConsumer) Start(ctx context.Context) {
 			err := c.Consume(ctx)
 			if err != nil {
 				c.logger.Error("同步创建流程实例事件失败", elog.Any("err", err))
+				time.Sleep(time.Second)
 			}
 		}
 	}()
@@ -56,6 +58,7 @@ func (c *ProcessEventConsumer) Consume(ctx context.Context) error {
 	if err = json.Unmarshal(cm.Value, &evt); err != nil {
 		return fmt.Errorf("解析消息失败: %w", err)
 	}
+	// 启动新流程实例时，应当使用最新的流程定义，因此这里直接Find最新版是正确的。
 	flow, err := c.workFlowSvc.Find(ctx, evt.WorkflowId)
 	if err != nil {
 		return fmt.Errorf("查询流程信息失败: %w", err)

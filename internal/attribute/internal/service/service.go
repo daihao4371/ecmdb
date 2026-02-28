@@ -3,14 +3,21 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/Duke1616/ecmdb/internal/attribute/internal/domain"
 	"github.com/Duke1616/ecmdb/internal/attribute/internal/event"
 	"github.com/Duke1616/ecmdb/internal/attribute/internal/repository"
+	"github.com/Duke1616/ecmdb/pkg/sorter"
 	"github.com/ecodeclub/ekit/slice"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/sync/errgroup"
+)
+
+const (
+	// IndexGap 稀疏索引间隔
+	IndexGap = 1000
 )
 
 //go:generate mockgen -source=./service.go -destination=../../mocks/attribute.mock.go -package=attributemocks -typed Service
@@ -59,12 +66,27 @@ type Service interface {
 
 	// BatchCreateAttributeGroup 批量创建组
 	BatchCreateAttributeGroup(ctx context.Context, ags []domain.AttributeGroup) ([]domain.AttributeGroup, error)
+
+	// DeleteAttributeGroup 删除模型字段组
+	DeleteAttributeGroup(ctx context.Context, id int64) (int64, error)
+
+	// RenameAttributeGroup 重命名属性组
+	RenameAttributeGroup(ctx context.Context, id int64, name string) (int64, error)
+
+	// Sort 属性拖拽排序
+	Sort(ctx context.Context, id, targetGroupId, targetPosition int64) error
+
+	// SortAttributeGroup 属性组拖拽排序
+	SortAttributeGroup(ctx context.Context, id, targetPosition int64) error
 }
 
 type service struct {
 	repo      repository.AttributeRepository
 	producer  event.FieldSecureAttrChangeEventProducer
 	groupRepo repository.AttributeGroupRepository
+	// NOTE: 使用泛型排序器替代重复的排序逻辑
+	attrSorter  *sorter.Sorter[domain.Attribute, domain.AttributeSortItem]
+	groupSorter *sorter.Sorter[domain.AttributeGroup, domain.AttributeGroupSortItem]
 }
 
 func (s *service) BatchCreateAttributeGroup(ctx context.Context, ags []domain.AttributeGroup) ([]domain.AttributeGroup, error) {
@@ -105,6 +127,25 @@ func NewService(repo repository.AttributeRepository, groupRepo repository.Attrib
 		repo:      repo,
 		groupRepo: groupRepo,
 		producer:  producer,
+		// NOTE: 初始化属性排序器,传入转换函数
+		attrSorter: sorter.NewSorter[domain.Attribute, domain.AttributeSortItem](
+			func(elem domain.Attribute, idx int) domain.AttributeSortItem {
+				return domain.AttributeSortItem{
+					ID:      elem.ID,
+					GroupId: elem.GroupId,
+					SortKey: int64(idx+1) * IndexGap,
+				}
+			},
+		),
+		// NOTE: 初始化属性组排序器
+		groupSorter: sorter.NewSorter[domain.AttributeGroup, domain.AttributeGroupSortItem](
+			func(elem domain.AttributeGroup, idx int) domain.AttributeGroupSortItem {
+				return domain.AttributeGroupSortItem{
+					ID:      elem.ID,
+					SortKey: int64(idx+1) * IndexGap,
+				}
+			},
+		),
 	}
 }
 
@@ -120,6 +161,14 @@ func (s *service) SearchAllAttributeFieldsByModelUid(ctx context.Context, modelU
 }
 
 func (s *service) CreateAttribute(ctx context.Context, req domain.Attribute) (int64, error) {
+	// NOTE: 分配稀疏索引，防止频繁更新
+	if req.SortKey == 0 {
+		maxSortKey, err := s.repo.GetMaxSortKeyByGroupID(ctx, req.GroupId)
+		if err != nil {
+			return 0, err
+		}
+		req.SortKey = maxSortKey + 1000
+	}
 	return s.repo.CreateAttribute(ctx, req)
 }
 
@@ -189,7 +238,7 @@ func (s *service) CreateDefaultAttribute(ctx context.Context, modelUid string) (
 	groupId, err := s.CreateAttributeGroup(ctx, domain.AttributeGroup{
 		Name:     "基础属性",
 		ModelUid: modelUid,
-		Index:    0,
+		SortKey:  0,
 	})
 	if err != nil {
 		return 0, err
@@ -209,6 +258,12 @@ func (s *service) ListAttributeGroup(ctx context.Context, modelUid string) ([]do
 }
 
 func (s *service) CreateAttributeGroup(ctx context.Context, req domain.AttributeGroup) (int64, error) {
+	maxSortKey, err := s.groupRepo.GetMaxSortKeyByModuleUid(ctx, req.ModelUid)
+	if err != nil {
+		return 0, err
+	}
+	req.SortKey = maxSortKey + 1000
+
 	return s.groupRepo.CreateAttributeGroup(ctx, req)
 }
 
@@ -233,4 +288,88 @@ func (s *service) defaultAttr(modelUid string, groupId int64) domain.Attribute {
 		Secure:    false,
 		Builtin:   true,
 	}
+}
+
+func (s *service) DeleteAttributeGroup(ctx context.Context, id int64) (int64, error) {
+	// 1. 删除组下的所有 Attributes
+	if _, err := s.repo.DeleteByGroupId(ctx, id); err != nil {
+		return 0, err
+	}
+	// 2. 删除 Group
+	return s.groupRepo.DeleteAttributeGroup(ctx, id)
+}
+
+func (s *service) RenameAttributeGroup(ctx context.Context, id int64, name string) (int64, error) {
+	return s.groupRepo.RenameAttributeGroup(ctx, id, name)
+}
+
+// Sort 属性拖拽排序（使用泛型排序器）
+func (s *service) Sort(ctx context.Context, id, targetGroupId, targetPosition int64) error {
+	// 1. 获取目标分组的所有属性
+	targetAttrs, err := s.repo.ListByGroupID(ctx, targetGroupId)
+	if err != nil {
+		return err
+	}
+
+	// 2. 获取被拖拽的属性详情
+	draggedAttr, err := s.repo.DetailAttribute(ctx, id)
+	if err != nil {
+		return err
+	}
+	draggedAttr.GroupId = targetGroupId
+
+	// 3. 使用泛型排序器计算重排方案
+	plan := s.attrSorter.PlanReorder(targetAttrs, draggedAttr, targetPosition)
+
+	// 4. 执行计划
+	if plan.NeedRebalance {
+		// 修正批量更新项的 GroupId，防止历史脏数据（GroupId=0）被写入
+		for i := range plan.Items {
+			plan.Items[i].GroupId = targetGroupId
+		}
+		return s.repo.BatchUpdateSortKey(ctx, plan.Items)
+	}
+
+	// 快速路径:单条更新
+	return s.repo.UpdateSort(ctx, id, targetGroupId, plan.NewSortKey)
+}
+
+// SortAttributeGroup 属性组拖拽排序（使用泛型排序器）
+func (s *service) SortAttributeGroup(ctx context.Context, id, targetPosition int64) error {
+	// 0. 获取当前组信息，拿到 ModelUid
+	groups, err := s.groupRepo.ListAttributeGroupByIds(ctx, []int64{id})
+	if err != nil {
+		return err
+	}
+	if len(groups) == 0 {
+		return fmt.Errorf("属性组不存在")
+	}
+	modelUid := groups[0].ModelUid
+
+	// 1. 获取该模型下的所有分组（已排序）
+	allGroups, err := s.groupRepo.ListAttributeGroup(ctx, modelUid)
+	if err != nil {
+		return err
+	}
+
+	// 2. 获取被拖拽的分组
+	draggedIdx := slices.IndexFunc(allGroups, func(g domain.AttributeGroup) bool {
+		return g.ID == id
+	})
+	if draggedIdx == -1 {
+		return fmt.Errorf("被拖拽的分组未在列表中找到")
+	}
+	draggedGroup := allGroups[draggedIdx]
+
+	// 3. 使用泛型排序器计算重排方案
+	plan := s.groupSorter.PlanReorder(allGroups, draggedGroup, targetPosition)
+
+	// 4. 执行计划
+	if plan.NeedRebalance {
+		// 慢路径：批量更新整个模型下的分组
+		return s.groupRepo.BatchUpdateSort(ctx, plan.Items)
+	}
+
+	// 快速路径：单条更新
+	return s.groupRepo.UpdateSort(ctx, id, plan.NewSortKey)
 }

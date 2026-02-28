@@ -2,6 +2,8 @@ package dao
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -22,7 +24,12 @@ type ProcessEngineDAO interface {
 	ListTaskRecord(ctx context.Context, processInstId, offset, limit int) ([]model.Task, error)
 	CountTaskRecord(ctx context.Context, processInstId int) (int64, error)
 	SearchStartByProcessInstIds(ctx context.Context, processInstIds []int) ([]Instance, error)
-	UpdateIsFinishedByPreNodeId(ctx context.Context, nodeId string, status int, comment string) error
+	UpdateIsFinishedByPreNodeId(ctx context.Context, processInstId int, nodeId string, status int, comment string) error
+	// ForceUpdateIsFinishedByPreNodeId 强制清理指定节点下的所有任务（包括已完成的）
+	// 用于并行网关驳回时清理兄弟分支，避免已完成任务逃过清理导致网关误判
+	ForceUpdateIsFinishedByPreNodeId(ctx context.Context, processInstId int, nodeId string, status int, comment string) error
+	// ForceUpdateIsFinishedByNodeId 强制清理指定节点ID的所有任务（包括已完成的）
+	ForceUpdateIsFinishedByNodeId(ctx context.Context, processInstId int, nodeId string, status int, comment string) error
 	CountReject(ctx context.Context, taskId int) (int64, error)
 
 	ListTasksByProcInstId(ctx context.Context, processInstIds []int, starter string) ([]model.Task, error)
@@ -30,10 +37,63 @@ type ProcessEngineDAO interface {
 	GetAutomationTask(ctx context.Context, currentNodeId string, processInstId int) (model.Task, error)
 	GetTasksByInstUsers(ctx context.Context, processInstId int, userIds []string) ([]model.Task, error)
 	GetOrderIdByVariable(ctx context.Context, processInstId int) (string, error)
+	// GetProxyNodeID 获取代理转发的节点ID
+	GetProxyNodeID(ctx context.Context, processInstId int, prevNodeID string) (model.Task, error)
+	// GetProxyNodeByProcessInstId 通过流程实例ID获取 proxy 节点
+	GetProxyNodeByProcessInstId(ctx context.Context, processInstId int) (model.Task, error)
+	// DeleteProxyNodeByNodeId 删除指定 proxy 节点任务记录
+	DeleteProxyNodeByNodeId(ctx context.Context, processInstId int, nodeId string) error
+	// UpdateTaskPrevNodeID 修改任务的上级节点ID
+	UpdateTaskPrevNodeID(ctx context.Context, taskId int, prevNodeId string) error
+	// CreateSkippedTask 创建一个被条件跳过的已完成任务
+	CreateSkippedTask(ctx context.Context, task model.Task) error
+
+	// GetInstanceByID 获取流程实例详情 (用于获取版本号)
+	GetInstanceByID(ctx context.Context, processInstId int) (Instance, error)
+	// GetProcessDefineByVersion 获取指定版本的流程定义 (包含历史版本)
+	GetProcessDefineByVersion(ctx context.Context, processID, version int) (model.Process, error)
+	// GetLatestProcessVersion 获取流程的最新版本号
+	GetLatestProcessVersion(ctx context.Context, processID int) (int, error)
 }
 
 type processEngineDAO struct {
 	db *gorm.DB
+}
+
+func (g *processEngineDAO) UpdateTaskPrevNodeID(ctx context.Context, taskId int, prevNodeId string) error {
+	return g.db.WithContext(ctx).Table("proc_task").Where("id = ?", taskId).Update("prev_node_id", prevNodeId).Error
+}
+
+func (g *processEngineDAO) CreateSkippedTask(ctx context.Context, task model.Task) error {
+	// NOTE: proc_task 表中没有 name 列，需要明确忽略 ProcName 字段
+	return g.db.WithContext(ctx).Table("proc_task").Omit("name").Create(&task).Error
+}
+
+func (g *processEngineDAO) GetProxyNodeID(ctx context.Context, processInstId int, prevNodeID string) (model.Task, error) {
+	var node model.Task
+	// NOTE: 查找从指定网关节点（prevNodeID）出发的 proxy 节点
+	// proxy 节点的特征：user_id = 'sys_auto'
+	err := g.db.WithContext(ctx).Table("proc_task").First(&node,
+		"proc_inst_id = ? AND prev_node_id = ? AND user_id = ?", processInstId, prevNodeID, "sys_auto").Error
+	return node, err
+}
+
+// GetProxyNodeByProcessInstId 通过流程实例ID获取 proxy 节点
+func (g *processEngineDAO) GetProxyNodeByProcessInstId(ctx context.Context, processInstId int) (model.Task, error) {
+	var node model.Task
+	// NOTE: 查找当前流程实例中的 proxy 节点
+	// proxy 节点的特征：user_id = 'sys_auto'
+	err := g.db.WithContext(ctx).Table("proc_task").First(&node,
+		"proc_inst_id = ? AND user_id = ?", processInstId, "sys_auto").Error
+	return node, err
+}
+
+// DeleteProxyNodeByNodeId 删除指定 proxy 节点任务记录
+func (g *processEngineDAO) DeleteProxyNodeByNodeId(ctx context.Context, processInstId int, nodeId string) error {
+	// NOTE: 精确删除指定的 proxy 节点，防止误删同一流程实例下其他分支的 proxy 节点
+	return g.db.WithContext(ctx).Table("proc_task").
+		Where("proc_inst_id = ? AND node_id = ? AND user_id = ?", processInstId, nodeId, "sys_auto").
+		Delete(&model.Task{}).Error
 }
 
 func (g *processEngineDAO) GetTasksByCurrentNodeId(ctx context.Context, processInstId int, currentNodeId string) ([]model.Task, error) {
@@ -94,12 +154,43 @@ func (g *processEngineDAO) CountReject(ctx context.Context, taskId int) (int64, 
 	return res, err
 }
 
-func (g *processEngineDAO) UpdateIsFinishedByPreNodeId(ctx context.Context, nodeId string, status int, comment string) error {
+func (g *processEngineDAO) UpdateIsFinishedByPreNodeId(ctx context.Context, processInstId int, nodeId string, status int, comment string) error {
 	proTask := database.ProcTask{Status: status, IsFinished: 1, Comment: comment,
 		FinishedTime: database.LTime.Now()}
 
 	return g.db.WithContext(ctx).
-		Where("prev_node_id = ? AND is_finished = ? AND status = ?", nodeId, 0, 0).
+		Where("proc_inst_id = ? AND prev_node_id = ? AND is_finished = ? AND status = ?", processInstId, nodeId, 0, 0).
+		Updates(proTask).Error
+}
+
+// ForceUpdateIsFinishedByPreNodeId 强制清理指定节点下的所有任务（包括已完成的）
+// 移除了 is_finished 和 status 的限制条件，用于并行网关驳回时清理所有兄弟分支
+func (g *processEngineDAO) ForceUpdateIsFinishedByPreNodeId(ctx context.Context, processInstId int, nodeId string, status int, comment string) error {
+	proTask := database.ProcTask{
+		Status:       status,
+		IsFinished:   1,
+		Comment:      comment,
+		FinishedTime: database.LTime.Now(),
+	}
+
+	// 不限制 is_finished 和 status，强制更新所有状态的任务
+	return g.db.WithContext(ctx).
+		Where("proc_inst_id = ? AND prev_node_id = ?", processInstId, nodeId).
+		Updates(proTask).Error
+}
+
+// ForceUpdateIsFinishedByNodeId 强制清理指定节点ID的所有任务（包括已完成的）
+func (g *processEngineDAO) ForceUpdateIsFinishedByNodeId(ctx context.Context, processInstId int, nodeId string, status int, comment string) error {
+	proTask := database.ProcTask{
+		Status:       status,
+		IsFinished:   1,
+		Comment:      comment,
+		FinishedTime: database.LTime.Now(),
+	}
+
+	// 根据 node_id 清理，不限制 is_finished 和 status
+	return g.db.WithContext(ctx).
+		Where("proc_inst_id = ? AND node_id = ?", processInstId, nodeId).
 		Updates(proTask).Error
 }
 
@@ -117,7 +208,7 @@ func (g *processEngineDAO) ListTaskRecord(ctx context.Context, processInstId, of
 			"create_time,finished_time").
 		Where("proc_inst_id = ?", processInstId)
 	procHistInstDb := g.db.WithContext(ctx).Model(&model.Task{}).Table("hist_proc_task").
-		Select("id,proc_id, proc_inst_id,business_id,starter,node_id,node_name,"+
+		Select("task_id,proc_id, proc_inst_id,business_id,starter,node_id,node_name,"+
 			"prev_node_id,is_cosigned,batch_code,user_id,status,is_finished,comment,proc_inst_create_time,"+
 			"create_time,finished_time").
 		Where("proc_inst_id = ?", processInstId)
@@ -142,7 +233,7 @@ func (g *processEngineDAO) CountTaskRecord(ctx context.Context, processInstId in
 			"create_time,finished_time").
 		Where("proc_inst_id = ?", processInstId)
 	procHistInstDb := g.db.WithContext(ctx).Model(&model.Task{}).Table("hist_proc_task").
-		Select("id,proc_id, proc_inst_id,business_id,starter,node_id,node_name,"+
+		Select("task_id,proc_id, proc_inst_id,business_id,starter,node_id,node_name,"+
 			"prev_node_id,is_cosigned,batch_code,user_id,status,is_finished,comment,proc_inst_create_time,"+
 			"create_time,finished_time").
 		Where("proc_inst_id = ?", processInstId)
@@ -205,7 +296,6 @@ func (g *processEngineDAO) ListStartUser(ctx context.Context, userId, processNam
 
 	err := db.Scan(&res).Error
 
-	fmt.Println(res)
 	return res, err
 }
 
@@ -242,4 +332,56 @@ type Instance struct {
 	CreateTime      *time.Time `gorm:"column:create_time"`       //创建时间
 	ApprovedBy      string     `gorm:"column:user_id"`           //创建时间
 	Status          int        `gorm:"column:status"`            //0:未完成(审批中) 1:已完成(通过) 2:撤销
+}
+
+func (g *processEngineDAO) GetInstanceByID(ctx context.Context, processInstId int) (Instance, error) {
+	var res Instance
+	err := g.db.WithContext(ctx).Table("proc_inst").Where("id = ?", processInstId).First(&res).Error
+
+	// 如果在活跃表中没找到，尝试去历史表中查找
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		err = g.db.WithContext(ctx).Table("hist_proc_inst").Where("proc_inst_id = ?", processInstId).First(&res).Error
+	}
+
+	return res, err
+}
+
+func (g *processEngineDAO) GetProcessDefineByVersion(ctx context.Context, processID, version int) (model.Process, error) {
+	var resource string
+
+	// 使用 UNION ALL 查询主表和历史表
+	// 优先级：大部分冷数据在 hist 表，热数据在 proc_def 表
+	// SELECT resource FROM (SELECT resource, version FROM proc_def WHERE id=? UNION ALL SELECT resource, version FROM hist_proc_def WHERE proc_id=?) as t WHERE version=? LIMIT 1
+	subQuery1 := g.db.Table("proc_def").Select("resource, version").Where("id = ?", processID)
+	subQuery2 := g.db.Table("hist_proc_def").Select("resource, version").Where("proc_id = ?", processID)
+
+	err := g.db.Table("(?) as t", g.db.Raw("? UNION ALL ?", subQuery1, subQuery2)).
+		Select("resource").
+		Where("version = ?", version).
+		Limit(1).
+		Scan(&resource).Error
+
+	if err != nil {
+		return model.Process{}, err
+	}
+
+	if resource == "" {
+		return model.Process{}, fmt.Errorf("definition for process_id=%d version=%d not found", processID, version)
+	}
+
+	// Parse JSON
+	var process model.Process
+	if err = json.Unmarshal([]byte(resource), &process); err != nil {
+		return model.Process{}, err
+	}
+	return process, nil
+}
+
+func (g *processEngineDAO) GetLatestProcessVersion(ctx context.Context, processID int) (int, error) {
+	var version int
+	err := g.db.WithContext(ctx).Table("proc_def").
+		Select("version").
+		Where("id = ?", processID).
+		Scan(&version).Error
+	return version, err
 }

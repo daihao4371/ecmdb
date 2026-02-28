@@ -378,10 +378,10 @@
     "path": "api",
     "pid": "15",
     "redirect": "",
-    "sort": "5",
+    "sort": "7",
     "status": "1",
     "type": "2",
-    "utime": "1758901522298"
+    "utime": "1767851236435"
   },
   {
     "_id": "66bb0747997ef9afad60c42e",
@@ -394,10 +394,10 @@
     "path": "user",
     "pid": "15",
     "redirect": "",
-    "sort": "3",
+    "sort": "4",
     "status": "1",
     "type": "2",
-    "utime": "1758897424032"
+    "utime": "1767851214265"
   },
   {
     "_id": "66bb0766997ef9afad60c42f",
@@ -421,10 +421,10 @@
     "ctime": "1723633298424",
     "endpoints": "[ { \"path\" : \"/api/permission/list\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
     "id": "50",
-    "meta": "{ \"title\" : \"查看菜单权限列表\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"system\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "meta": "{ \"title\" : \"权限列表\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"system\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "get_menu_permission",
     "path": "",
-    "pid": "37",
+    "pid": "291",
     "redirect": "",
     "sort": "1",
     "status": "1",
@@ -437,10 +437,10 @@
     "ctime": "1723633320905",
     "endpoints": "[ { \"path\" : \"/api/permission/change\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
     "id": "51",
-    "meta": "{ \"title\" : \"变更菜单权限\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"system\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "meta": "{ \"title\" : \"变更权限\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"system\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "change_menu_permission",
     "path": "",
-    "pid": "37",
+    "pid": "291",
     "redirect": "",
     "sort": "2",
     "status": "1",
@@ -458,10 +458,10 @@
     "path": "",
     "pid": "37",
     "redirect": "",
-    "sort": "3",
+    "sort": "2",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1767844831282"
   },
   {
     "_id": "66bc97f2241a9ddb3f030cdf",
@@ -474,10 +474,10 @@
     "path": "",
     "pid": "37",
     "redirect": "",
-    "sort": "4",
+    "sort": "3",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1767844833737"
   },
   {
     "_id": "66bda85a830ac80253f8d5e8",
@@ -554,10 +554,10 @@
     "path": "",
     "pid": "37",
     "redirect": "",
-    "sort": "5",
+    "sort": "4",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1767844836254"
   },
   {
     "_id": "66bdab9a01e0503b4042a986",
@@ -931,7 +931,7 @@
     "_id": "66bdb7c0ce7b5a67a43e8c83",
     "component": "",
     "ctime": "1723709376232",
-    "endpoints": "[ { \"path\" : \"/api/order/start/user\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" }, { \"path\" : \"/api/template/by_ids\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "endpoints": "[ { \"path\" : \"/api/template/by_ids\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" }, { \"path\" : \"/api/order/start/user\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
     "id": "89",
     "meta": "{ \"title\" : \"我的工单\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"order\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "my_order",
@@ -941,23 +941,23 @@
     "sort": "1",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770033386186"
   },
   {
     "_id": "66bdb801ce7b5a67a43e8c84",
     "component": "",
     "ctime": "1723709441243",
-    "endpoints": "[ { \"path\" : \"/api/order/detail/process_inst_id\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" }, { \"path\" : \"/api/order/task/record\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" }, { \"path\" : \"/api/workflow/graph\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "endpoints": "[ { \"path\" : \"/api/order/task/form_config\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" }, { \"path\" : \"/api/order/detail/process_inst_id\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" }, { \"path\" : \"/api/order/task/record\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" }, { \"path\" : \"/api/workflow/graph\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
     "id": "90",
     "meta": "{ \"title\" : \"工单详情\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"order\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "detail_order",
     "path": "",
     "pid": "32",
     "redirect": "",
-    "sort": "2",
+    "sort": "5",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770033409964"
   },
   {
     "_id": "66bdb876ce7b5a67a43e8c86",
@@ -970,10 +970,10 @@
     "path": "",
     "pid": "32",
     "redirect": "",
-    "sort": "3",
+    "sort": "2",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770033391648"
   },
   {
     "_id": "66bdb89bce7b5a67a43e8c87",
@@ -986,10 +986,10 @@
     "path": "",
     "pid": "32",
     "redirect": "",
-    "sort": "4",
+    "sort": "3",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770033402101"
   },
   {
     "_id": "66bdb900ce7b5a67a43e8c89",
@@ -1176,7 +1176,7 @@
     "meta": "{ \"title\" : \"删除模型\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "delete_model",
     "path": "",
-    "pid": "17",
+    "pid": "299",
     "redirect": "",
     "sort": "1",
     "status": "1",
@@ -1189,15 +1189,15 @@
     "ctime": "1723710595404",
     "endpoints": "[ { \"path\" : \"/api/attribute/group/create\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
     "id": "107",
-    "meta": "{ \"title\" : \"新增属性分组\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "meta": "{ \"title\" : \"新增分组\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "add_attr_group",
     "path": "",
-    "pid": "17",
+    "pid": "301",
     "redirect": "",
-    "sort": "2",
+    "sort": "1",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770119461157"
   },
   {
     "_id": "66bdbcbece7b5a67a43e8c9a",
@@ -1208,12 +1208,12 @@
     "meta": "{ \"title\" : \"新增属性\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "add_attr",
     "path": "",
-    "pid": "17",
+    "pid": "296",
     "redirect": "",
-    "sort": "3",
+    "sort": "2",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770119428342"
   },
   {
     "_id": "66bdbd24ce7b5a67a43e8c9b",
@@ -1224,12 +1224,12 @@
     "meta": "{ \"title\" : \"新增关联\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "add_model_relation",
     "path": "",
-    "pid": "17",
+    "pid": "300",
     "redirect": "",
-    "sort": "4",
+    "sort": "1",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770119454028"
   },
   {
     "_id": "66bdbd4fce7b5a67a43e8c9d",
@@ -1240,12 +1240,12 @@
     "meta": "{ \"title\" : \"删除关联\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "delete_model_relation",
     "path": "",
-    "pid": "17",
+    "pid": "300",
     "redirect": "",
-    "sort": "5",
+    "sort": "3",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770173415978"
   },
   {
     "_id": "66bdbda6ce7b5a67a43e8ca4",
@@ -1256,12 +1256,12 @@
     "meta": "{ \"title\" : \"删除属性\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "delete_attribute",
     "path": "",
-    "pid": "17",
+    "pid": "296",
     "redirect": "",
-    "sort": "6",
+    "sort": "4",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770119437247"
   },
   {
     "_id": "66bdbdf7ce7b5a67a43e8ca5",
@@ -1274,26 +1274,26 @@
     "path": "",
     "pid": "19",
     "redirect": "",
-    "sort": "1",
+    "sort": "2",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770184622872"
   },
   {
     "_id": "66bdbf18ce7b5a67a43e8ca6",
     "component": "",
     "ctime": "1723711256492",
-    "endpoints": "[ { \"path\" : \"/api/attribute/custom/field\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "endpoints": "[ { \"path\" : \"/api/attribute/group/sort\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" }, { \"path\" : \"/api/attribute/sort\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" }, { \"path\" : \"/api/attribute/custom/field\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
     "id": "113",
-    "meta": "{ \"title\" : \"字段属性排序\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "meta": "{ \"title\" : \"字段排序\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "model_attr_sort",
     "path": "",
-    "pid": "17",
+    "pid": "296",
     "redirect": "",
-    "sort": "8",
+    "sort": "5",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770193670691"
   },
   {
     "_id": "66bdbf96ce7b5a67a43e8ca7",
@@ -1320,12 +1320,12 @@
     "meta": "{ \"title\" : \"属性列表\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "model_list",
     "path": "",
-    "pid": "17",
+    "pid": "296",
     "redirect": "",
-    "sort": "0",
+    "sort": "1",
     "status": "1",
     "type": "3",
-    "utime": "1763371887424"
+    "utime": "1770119425613"
   },
   {
     "_id": "66bdc028ce7b5a67a43e8ca9",
@@ -1357,7 +1357,7 @@
     "sort": "0",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770184603443"
   },
   {
     "_id": "66bdc08fce7b5a67a43e8cab",
@@ -1530,10 +1530,10 @@
     "path": "",
     "pid": "37",
     "redirect": "",
-    "sort": "0",
+    "sort": "1",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1767844828411"
   },
   {
     "_id": "66bdc2b9ce7b5a67a43e8cb6",
@@ -1545,22 +1545,6 @@
     "name": "list_menu",
     "path": "",
     "pid": "40",
-    "redirect": "",
-    "sort": "0",
-    "status": "1",
-    "type": "3",
-    "utime": "1758897424032"
-  },
-  {
-    "_id": "66bdc345ce7b5a67a43e8cb8",
-    "component": "",
-    "ctime": "1723712325003",
-    "endpoints": "[ { \"path\" : \"/api/endpoint/list\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
-    "id": "131",
-    "meta": "{ \"title\" : \"接口列表\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"system\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
-    "name": "list_api",
-    "path": "",
-    "pid": "38",
     "redirect": "",
     "sort": "0",
     "status": "1",
@@ -1640,12 +1624,12 @@
     "meta": "{ \"title\" : \"修改属性\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
     "name": "update-attr",
     "path": "",
-    "pid": "17",
+    "pid": "296",
     "redirect": "",
-    "sort": "9",
+    "sort": "3",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770119434254"
   },
   {
     "_id": "66dffda413964170cebc1146",
@@ -1674,10 +1658,10 @@
     "path": "department",
     "pid": "15",
     "redirect": "",
-    "sort": "5",
+    "sort": "6",
     "status": "1",
     "type": "2",
-    "utime": "1759051102091"
+    "utime": "1767851233991"
   },
   {
     "_id": "66e29bbb6dfc3a8218d093a1",
@@ -2122,10 +2106,10 @@
     "path": "",
     "pid": "32",
     "redirect": "",
-    "sort": "5",
+    "sort": "4",
     "status": "1",
     "type": "3",
-    "utime": "1758897424032"
+    "utime": "1770033406827"
   },
   {
     "_id": "68c57a12175628f9c3ab47ba",
@@ -2186,10 +2170,10 @@
     "path": "/alert/system/team",
     "pid": "15",
     "redirect": "",
-    "sort": "4",
+    "sort": "5",
     "status": "1",
     "type": "2",
-    "utime": "1759052087992"
+    "utime": "1767851216908"
   },
   {
     "_id": "68d8fe3c1fc47ae9102ccdd8",
@@ -3293,7 +3277,7 @@
     "sort": "2",
     "status": "1",
     "type": "3",
-    "utime": "1760494846612"
+    "utime": "1770262344944"
   },
   {
     "_id": "68ef05373b79b9968e89080d",
@@ -4110,5 +4094,277 @@
     "status": "1",
     "type": "2",
     "utime": "1765535756781"
+  },
+  {
+    "_id": "695e2ee87977c41159284e1d",
+    "component": "",
+    "ctime": "1767780072955",
+    "endpoints": "[ { \"path\" : \"/api/query_history/clear\", \"method\" : \"DELETE\", \"resource\" : \"ALERT\", \"desc\" : \"\" }, { \"path\" : \"/api/query_history/list\", \"method\" : \"GET\", \"resource\" : \"ALERT\", \"desc\" : \"\" }, { \"path\" : \"/api/query_history/delete/:timestamp\", \"method\" : \"DELETE\", \"resource\" : \"ALERT\", \"desc\" : \"\" }, { \"path\" : \"/api/query_history/add\", \"method\" : \"POST\", \"resource\" : \"ALERT\", \"desc\" : \"\" } ]",
+    "id": "290",
+    "meta": "{ \"title\" : \"历史记录\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"alert\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "288",
+    "redirect": "",
+    "sort": "2",
+    "status": "1",
+    "type": "3",
+    "utime": "1767780093273"
+  },
+  {
+    "_id": "695f27e6b2592fbd21b88517",
+    "component": "/views/system/role/matrix.vue",
+    "ctime": "1767843814972",
+    "endpoints": "[ ]",
+    "id": "291",
+    "meta": "{ \"title\" : \"权限配置\", \"is_hidden\" : true, \"is_affix\" : false, \"platforms\" : [ \"system\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "RolePermissionMatrix",
+    "path": "/system/role/permission-matrix/:roleCode",
+    "pid": "15",
+    "redirect": "",
+    "sort": "3",
+    "status": "1",
+    "type": "2",
+    "utime": "1767851211781"
+  },
+  {
+    "_id": "697350de6035c821f4dd4a41",
+    "component": "",
+    "ctime": "1769165022958",
+    "endpoints": "[ { \"path\" : \"/api/dataio/import\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" }, { \"path\" : \"/api/structure/minio/put_presigned_url\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "id": "292",
+    "meta": "{ \"title\" : \"上传数据\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "26",
+    "redirect": "",
+    "sort": "9",
+    "status": "1",
+    "type": "3",
+    "utime": "1769165130608"
+  },
+  {
+    "_id": "697350e86035c821f4dd4a42",
+    "component": "",
+    "ctime": "1769165032708",
+    "endpoints": "[ { \"path\" : \"/api/dataio/template/export/:model_uid\", \"method\" : \"GET\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "id": "293",
+    "meta": "{ \"title\" : \"导出模版\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "26",
+    "redirect": "",
+    "sort": "7",
+    "status": "1",
+    "type": "3",
+    "utime": "1769165139717"
+  },
+  {
+    "_id": "697350ef6035c821f4dd4a43",
+    "component": "",
+    "ctime": "1769165039957",
+    "endpoints": "[ { \"path\" : \"/api/dataio/export\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "id": "294",
+    "meta": "{ \"title\" : \"导出数据\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "26",
+    "redirect": "",
+    "sort": "8",
+    "status": "1",
+    "type": "3",
+    "utime": "1769165135371"
+  },
+  {
+    "_id": "697353786035c821f4dd4a44",
+    "component": "",
+    "ctime": "1769165688910",
+    "endpoints": "[ { \"path\" : \"/api/dataio/template/export/:model_uid\", \"method\" : \"GET\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "id": "295",
+    "meta": "{ \"title\" : \"导出模版\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "299",
+    "redirect": "",
+    "sort": "2",
+    "status": "1",
+    "type": "3",
+    "utime": "1770119473812"
+  },
+  {
+    "_id": "6981dd2d97efdcc95691e03a",
+    "component": "",
+    "ctime": "1770118445194",
+    "endpoints": "[ ]",
+    "id": "296",
+    "meta": "{ \"title\" : \"字段属性\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "17",
+    "redirect": "",
+    "sort": "2",
+    "status": "1",
+    "type": "3",
+    "utime": "1770119338363"
+  },
+  {
+    "_id": "6981dd3a97efdcc95691e03b",
+    "component": "",
+    "ctime": "1770118458733",
+    "endpoints": "[ { \"path\" : \"/api/attribute/group/rename\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "id": "297",
+    "meta": "{ \"title\" : \"重命名分组\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "301",
+    "redirect": "",
+    "sort": "3",
+    "status": "1",
+    "type": "3",
+    "utime": "1770119466748"
+  },
+  {
+    "_id": "6981dd7c97efdcc95691e03c",
+    "component": "",
+    "ctime": "1770118524708",
+    "endpoints": "[ { \"path\" : \"/api/attribute/group/delete\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "id": "298",
+    "meta": "{ \"title\" : \"删除分组\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "301",
+    "redirect": "",
+    "sort": "2",
+    "status": "1",
+    "type": "3",
+    "utime": "1770119463511"
+  },
+  {
+    "_id": "6981dd9997efdcc95691e03d",
+    "component": "",
+    "ctime": "1770118553972",
+    "endpoints": "[ ]",
+    "id": "299",
+    "meta": "{ \"title\" : \"模型操作\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "17",
+    "redirect": "",
+    "sort": "1",
+    "status": "1",
+    "type": "3",
+    "utime": "1770119321171"
+  },
+  {
+    "_id": "6981de8c97efdcc95691e03e",
+    "component": "",
+    "ctime": "1770118796943",
+    "endpoints": "[ ]",
+    "id": "300",
+    "meta": "{ \"title\" : \"模型关联\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "17",
+    "redirect": "",
+    "sort": "4",
+    "status": "1",
+    "type": "3",
+    "utime": "1770119326608"
+  },
+  {
+    "_id": "6981e08e97efdcc95691e03f",
+    "component": "",
+    "ctime": "1770119310805",
+    "endpoints": "[ ]",
+    "id": "301",
+    "meta": "{ \"title\" : \"属性分组\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "17",
+    "redirect": "",
+    "sort": "3",
+    "status": "1",
+    "type": "3",
+    "utime": "1770119328979"
+  },
+  {
+    "_id": "6982b3e397efdcc95691e040",
+    "component": "",
+    "ctime": "1770173411251",
+    "endpoints": "[ { \"path\" : \"/api/model/relation/update\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "id": "302",
+    "meta": "{ \"title\" : \"修改关联\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "300",
+    "redirect": "",
+    "sort": "2",
+    "status": "1",
+    "type": "3",
+    "utime": "1770173424114"
+  },
+  {
+    "_id": "6982df905f3bcbef37c496fa",
+    "component": "",
+    "ctime": "1770184592654",
+    "endpoints": "[ { \"path\" : \"/api/relation/delete\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "id": "303",
+    "meta": "{ \"title\" : \"删除关联类型\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "19",
+    "redirect": "",
+    "sort": "4",
+    "status": "1",
+    "type": "3",
+    "utime": "1770184635272"
+  },
+  {
+    "_id": "6982dfa75f3bcbef37c496fb",
+    "component": "",
+    "ctime": "1770184615649",
+    "endpoints": "[ { \"path\" : \"/api/relation/update\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "id": "304",
+    "meta": "{ \"title\" : \"修改关联类型\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"cmdb\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "19",
+    "redirect": "",
+    "sort": "3",
+    "status": "1",
+    "type": "3",
+    "utime": "1770184643443"
+  },
+  {
+    "_id": "69840f49cab360250bbb7167",
+    "component": "",
+    "ctime": "1770262344944",
+    "endpoints": "[ { \"path\" : \"/api/endpoint/list\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "id": "131",
+    "meta": "{ \"title\" : \"接口列表\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"system\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "list_api",
+    "path": "",
+    "pid": "38",
+    "redirect": "",
+    "sort": "0",
+    "status": "1",
+    "type": "3",
+    "utime": "1770262344944"
+  },
+  {
+    "_id": "69841381bb1e1b213bba296c",
+    "component": "",
+    "ctime": "1770263425783",
+    "endpoints": "[ { \"path\" : \"/api/menu/sort\", \"method\" : \"POST\", \"resource\" : \"CMDB\", \"desc\" : \"\" } ]",
+    "id": "305",
+    "meta": "{ \"title\" : \"菜单排序\", \"is_hidden\" : false, \"is_affix\" : false, \"platforms\" : [ \"system\" ], \"is_keepalive\" : false, \"icon\" : \"\" }",
+    "name": "",
+    "path": "",
+    "pid": "40",
+    "redirect": "",
+    "sort": "7",
+    "status": "1",
+    "type": "3",
+    "utime": "1770263446002"
   }
 ]

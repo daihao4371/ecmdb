@@ -4,23 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/Duke1616/ecmdb/internal/codebook"
-	"github.com/Duke1616/ecmdb/internal/task/internal/domain"
+	"github.com/Duke1616/ecmdb/internal/pkg/notification"
+	"github.com/Duke1616/ecmdb/internal/pkg/notification/sender"
+	"github.com/Duke1616/ecmdb/internal/task/domain"
 	"github.com/Duke1616/ecmdb/internal/task/internal/service"
 	"github.com/Duke1616/ecmdb/internal/user"
-	"github.com/Duke1616/enotify/notify"
-	"github.com/Duke1616/enotify/notify/feishu"
-	"github.com/Duke1616/enotify/notify/feishu/message"
 	"github.com/ecodeclub/mq-api"
 	"github.com/gotomicro/ego/core/elog"
-	lark "github.com/larksuite/oapi-sdk-go/v3"
-	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
 )
 
 type ExecuteResultConsumer struct {
 	consumer    mq.Consumer
-	nc          notify.Notifier[*larkim.CreateMessageReq]
+	sender      sender.NotificationSender
 	codebookSvc codebook.Service
 	userSvc     user.Service
 	svc         service.Service
@@ -28,15 +26,10 @@ type ExecuteResultConsumer struct {
 }
 
 func NewExecuteResultConsumer(q mq.MQ, svc service.Service, codebookSvc codebook.Service,
-	userSvc user.Service, lark *lark.Client) (
+	userSvc user.Service, sender sender.NotificationSender) (
 	*ExecuteResultConsumer, error) {
 	groupID := "task_receive_execute"
 	consumer, err := q.Consumer(ExecuteResultEventName, groupID)
-	if err != nil {
-		return nil, err
-	}
-
-	nc, err := feishu.NewCreateFeishuNotifyByClient(lark)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +39,7 @@ func NewExecuteResultConsumer(q mq.MQ, svc service.Service, codebookSvc codebook
 		svc:         svc,
 		codebookSvc: codebookSvc,
 		userSvc:     userSvc,
-		nc:          nc,
+		sender:      sender,
 		logger:      elog.DefaultLogger,
 	}, nil
 }
@@ -57,6 +50,7 @@ func (c *ExecuteResultConsumer) Start(ctx context.Context) {
 			err := c.Consume(ctx)
 			if err != nil {
 				c.logger.Error("同步修改任务执行状态失败", elog.Any("错误信息", err))
+				time.Sleep(time.Second)
 			}
 		}
 	}()
@@ -103,23 +97,16 @@ func (c *ExecuteResultConsumer) failedNotify(ctx context.Context, id int64) erro
 		return err
 	}
 
-	wrap := notify.WrapNotifierDynamic(c.nc, func() (notify.BasicNotificationMessage[*larkim.CreateMessageReq], error) {
-		content := fmt.Sprintf(`{"text": "任务执行失败, 请通过平台进行查看，任务ID: %d, 工作节点: %s"}`,
-			id, t.WorkerName)
-
-		return message.NewCreateFeishuMessage(
-			"user_id", u.FeishuInfo.UserId,
-			feishu.NewFeishuCustom("text", content),
-		), nil
-	})
-
-	ok, err := wrap.Send(ctx)
-	if err != nil {
-		return err
-	}
-
-	if !ok {
-		c.logger.Error("任务执行失败，触发发送信息失败", elog.Int64("工单ID", id))
+	content := fmt.Sprintf("任务执行失败, 请通过平台进行查看，任务ID: %d, 工作节点: %s",
+		id, t.WorkerName)
+	if _, err = c.sender.Send(ctx, notification.Notification{
+		Receiver: u.FeishuInfo.UserId,
+		Channel:  notification.ChannelLarkText,
+		Template: notification.Template{
+			Text: content,
+		},
+	}); err != nil {
+		return fmt.Errorf("任务执行失败，触发发送信息失败: %w, 工单ID: %d", err, id)
 	}
 
 	return nil

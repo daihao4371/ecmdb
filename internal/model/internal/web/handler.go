@@ -1,7 +1,7 @@
 package web
 
 import (
-	"fmt"
+	"errors"
 
 	"github.com/Duke1616/ecmdb/internal/attribute"
 	"github.com/Duke1616/ecmdb/internal/model/internal/domain"
@@ -40,7 +40,7 @@ func (h *Handler) PrivateRoutes(server *gin.Engine) {
 	g.POST("/group/create", ginx.WrapBody[CreateModelGroupReq](h.CreateModelGroup))
 	g.POST("/group/list", ginx.WrapBody[Page](h.ListModelGroups))
 	g.POST("/group/delete", ginx.WrapBody[DeleteModelGroup](h.DeleteModelGroup))
-
+	g.POST("/group/rename", ginx.WrapBody[RenameModelGroupReq](h.RenameModelGroup))
 	// 模型 - 基础操作
 	g.POST("/create", ginx.WrapBody[CreateModelReq](h.CreateModel))
 	g.GET("/detail/:id", ginx.Wrap(h.DetailModel))
@@ -140,6 +140,11 @@ func (h *Handler) ListModelGroups(ctx *gin.Context, req Page) (ginx.Result, erro
 	}, nil
 }
 
+var (
+	errModelRelationNotEmpty = errors.New("模型关联不为空")
+	errModelResourceNotEmpty = errors.New("模型关联资产数据不为空")
+)
+
 func (h *Handler) DeleteModelByUid(ctx *gin.Context, req DeleteModelByUidReq) (ginx.Result, error) {
 	var (
 		eg errgroup.Group
@@ -153,7 +158,7 @@ func (h *Handler) DeleteModelByUid(ctx *gin.Context, req DeleteModelByUidReq) (g
 		}
 
 		if mTotal != 0 {
-			return fmt.Errorf("模型关联不为空")
+			return errModelRelationNotEmpty
 		}
 
 		return err
@@ -167,13 +172,25 @@ func (h *Handler) DeleteModelByUid(ctx *gin.Context, req DeleteModelByUidReq) (g
 		}
 
 		if rTotal != 0 {
-			return fmt.Errorf("模型关联资产数据不为空")
+			return errModelResourceNotEmpty
 		}
 
 		return err
 	})
 
 	if err := eg.Wait(); err != nil {
+		if errors.Is(err, errModelRelationNotEmpty) {
+			return ginx.Result{
+				Code: 501002,
+				Msg:  err.Error(),
+			}, nil
+		}
+		if errors.Is(err, errModelResourceNotEmpty) {
+			return ginx.Result{
+				Code: 501003,
+				Msg:  err.Error(),
+			}, nil
+		}
 		return systemErrorResult, err
 	}
 
@@ -259,10 +276,26 @@ func (h *Handler) ListModels(ctx *gin.Context, req Page) (ginx.Result, error) {
 func (h *Handler) DeleteModelGroup(ctx *gin.Context, req DeleteModelGroup) (ginx.Result, error) {
 	count, err := h.mgSvc.Delete(ctx, req.ID)
 	if err != nil {
+		if errors.Is(err, service.ErrDependency) {
+			return ginx.Result{
+				Code: 501002,
+				Msg:  err.Error(),
+			}, nil
+		}
 		return systemErrorResult, err
 	}
 	return ginx.Result{
 		Data: count,
+	}, nil
+}
+
+func (h *Handler) RenameModelGroup(ctx *gin.Context, req RenameModelGroupReq) (ginx.Result, error) {
+	_, err := h.mgSvc.Rename(ctx, req.ID, req.Name)
+	if err != nil {
+		return systemErrorResult, err
+	}
+	return ginx.Result{
+		Msg: "重命名模型分组成功",
 	}, nil
 }
 

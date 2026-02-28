@@ -19,6 +19,7 @@ import (
 )
 
 type Service interface {
+	// CreateBizOrder 创建业务工单
 	CreateBizOrder(ctx context.Context, order domain.Order) (domain.Order, error)
 
 	// CreateOrder 创建工单
@@ -44,6 +45,34 @@ type Service interface {
 
 	// ListOrdersByUser 查看自己提交的工单
 	ListOrdersByUser(ctx context.Context, userId string, offset, limit int64) ([]domain.Order, int64, error)
+
+	// MergeOrderData 合并工单数据（原子更新）
+	MergeOrderData(ctx context.Context, orderId int64, data map[string]interface{}) error
+
+	// CreateTaskForm 记录任务快照
+	CreateTaskForm(ctx context.Context, taskId int, orderId int64, fields []domain.FormValue) error
+
+	// FindTaskFormsBatch 批量查询任务快照
+	FindTaskFormsBatch(ctx context.Context, taskIds []int) (map[int][]domain.FormValue, error)
+
+	// FindTaskFormsByOrderID 查询工单所属的最新数据
+	FindTaskFormsByOrderID(ctx context.Context, orderID int64) ([]domain.FormValue, error)
+}
+
+func (s *service) FindTaskFormsByOrderID(ctx context.Context, orderID int64) ([]domain.FormValue, error) {
+	return s.repo.FindTaskFormsByOrderID(ctx, orderID)
+}
+
+func (s *service) FindTaskFormsBatch(ctx context.Context, taskIds []int) (map[int][]domain.FormValue, error) {
+	return s.repo.FindTaskFormsBatch(ctx, taskIds)
+}
+
+func (s *service) CreateTaskForm(ctx context.Context, taskId int, orderId int64, fields []domain.FormValue) error {
+	return s.repo.CreateTaskForm(ctx, taskId, orderId, fields)
+}
+
+func (s *service) MergeOrderData(ctx context.Context, orderId int64, data map[string]interface{}) error {
+	return s.repo.MergeOrderData(ctx, orderId, data)
 }
 
 type service struct {
@@ -72,7 +101,7 @@ func (s *service) CreateBizOrder(ctx context.Context, order domain.Order) (domai
 				elog.Int64("existingOrderId", existingOrder.Id),
 				elog.Int64("bizId", order.BizID),
 				elog.String("key", order.Key))
-			
+
 			// 异步发送追加告警通知（不阻塞主流程）
 			go func() {
 				defer func() {
@@ -86,7 +115,7 @@ func (s *service) CreateBizOrder(ctx context.Context, order domain.Order) (domai
 						elog.Int64("orderId", existingOrder.Id))
 				}
 			}()
-			
+
 			return existingOrder, nil
 		}
 	}
@@ -273,6 +302,13 @@ func (s *service) variables(req domain.Order) ([]event.Variables, error) {
 			valueType := reflect.TypeOf(value)
 			if valueType.Kind() == reflect.Float64 {
 				strValue = fmt.Sprintf("%f", value)
+			}
+
+			// 如果是数组类型，转换成json string
+			if valueType.Kind() == reflect.Slice || valueType.Kind() == reflect.Array {
+				if v, err := json.Marshal(value); err == nil {
+					strValue = string(v)
+				}
 			}
 
 			data = append(data, event.Variables{

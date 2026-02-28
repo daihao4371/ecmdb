@@ -3,8 +3,8 @@ package web
 import (
 	"context"
 	"fmt"
-	"io/ioutil"
 	"log"
+	"os"
 	"time"
 
 	"github.com/Bunny3th/easy-workflow/workflow/model"
@@ -13,6 +13,7 @@ import (
 	"github.com/Duke1616/ecmdb/internal/order/internal/service"
 	"github.com/Duke1616/ecmdb/internal/user"
 	"github.com/Duke1616/ecmdb/internal/workflow"
+	"github.com/Duke1616/ecmdb/internal/workflow/pkg/easyflow"
 	"github.com/Duke1616/ecmdb/pkg/ginx"
 	"github.com/chromedp/chromedp"
 	"github.com/ecodeclub/ekit/slice"
@@ -23,18 +24,20 @@ import (
 )
 
 type Handler struct {
-	svc         service.Service
-	userSvc     user.Service
-	engineSvc   engine.Service
-	workflowSvc workflow.Service
+	svc              service.Service
+	userSvc          user.Service
+	processEngineSvc service.ProcessEngine
+	engineSvc        engine.Service
+	workflowSvc      workflow.Service
 }
 
-func NewHandler(svc service.Service, engineSvc engine.Service, userSvc user.Service, workflowSvc workflow.Service) *Handler {
+func NewHandler(svc service.Service, engineSvc engine.Service, processEngineSvc service.ProcessEngine, userSvc user.Service, workflowSvc workflow.Service) *Handler {
 	return &Handler{
-		svc:         svc,
-		userSvc:     userSvc,
-		engineSvc:   engineSvc,
-		workflowSvc: workflowSvc,
+		svc:              svc,
+		userSvc:          userSvc,
+		engineSvc:        engineSvc,
+		processEngineSvc: processEngineSvc,
+		workflowSvc:      workflowSvc,
 	}
 }
 
@@ -56,7 +59,55 @@ func (h *Handler) PrivateRoutes(server *gin.Engine) {
 	g.POST("/pass", ginx.WrapBody[PassOrderReq](h.Pass))
 	g.POST("/reject", ginx.WrapBody[RejectOrderReq](h.Reject))
 	g.POST("/revoke", ginx.WrapBody[RevokeOrderReq](h.Revoke))
+	g.POST("/task/form_config", ginx.WrapBody[TaskFormConfigReq](h.GetTaskFormConfig))
+}
 
+func (h *Handler) GetTaskFormConfig(ctx *gin.Context, req TaskFormConfigReq) (ginx.Result, error) {
+	// 获取当前节点的信息
+	info, err := h.engineSvc.TaskInfo(ctx, req.TaskId)
+	if err != nil {
+		return systemErrorResult, err
+	}
+
+	// 获取流程实例详情，拿到对应的版本号
+	inst, err := h.engineSvc.GetInstanceByID(ctx, info.ProcInstID)
+	if err != nil {
+		{
+			return systemErrorResult, err
+		}
+	}
+
+	// 查看流程引擎信息
+	wf, err := h.workflowSvc.FindInstanceFlow(ctx, req.WorkflowId, inst.ProcID, inst.ProcVersion)
+	if err != nil {
+		return systemErrorResult, err
+	}
+
+	nodes, err := easyflow.ParseNodes(wf.FlowData.Nodes)
+	if err != nil {
+		return systemErrorResult, err
+	}
+
+	for _, node := range nodes {
+		if node.ID != info.NodeID {
+			continue
+		}
+
+		property, err1 := easyflow.ToNodeProperty[easyflow.UserProperty](node)
+		if err1 != nil {
+			return systemErrorResult, err1
+		}
+
+		return ginx.Result{
+			Data: property.Fields,
+			Msg:  "获取任务表单配置成功",
+		}, nil
+	}
+
+	return ginx.Result{
+		Data: []easyflow.Field{},
+		Msg:  "未找到对应任务配置",
+	}, nil
 }
 
 func (h *Handler) CreateOrder(ctx *gin.Context, req CreateOrderReq) (ginx.Result, error) {
@@ -154,7 +205,7 @@ func (h *Handler) Revoke(ctx *gin.Context, req RevokeOrderReq) (ginx.Result, err
 	}
 
 	// 撤销流程工单
-	err = h.engineSvc.Revoke(ctx, req.InstanceId, u.Username, req.Force)
+	err = h.processEngineSvc.Revoke(ctx, req.InstanceId, u.Username, req.Force)
 	if err != nil {
 		return systemErrorResult, err
 	}
@@ -223,9 +274,7 @@ func (h *Handler) Pass(ctx *gin.Context, req PassOrderReq) (ginx.Result, error) 
 	if err != nil {
 		return systemErrorResult, err
 	}
-
-	err = h.engineSvc.Pass(ctx, req.TaskId, req.Comment)
-	if err != nil {
+	if err = h.processEngineSvc.Pass(ctx, req.TaskId, req.Comment, req.ExtraData); err != nil {
 		return systemErrorResult, err
 	}
 
@@ -241,7 +290,7 @@ func (h *Handler) Reject(ctx *gin.Context, req RejectOrderReq) (ginx.Result, err
 		return systemErrorResult, err
 	}
 
-	err = h.engineSvc.Reject(ctx, req.TaskId, req.Comment)
+	err = h.processEngineSvc.Reject(ctx, req.TaskId, req.Comment)
 	if err != nil {
 		return systemErrorResult, err
 	}
@@ -309,39 +358,66 @@ func (h *Handler) TaskRecord(ctx *gin.Context, req RecordTaskReq) (ginx.Result, 
 		return systemErrorResult, err
 	}
 
-	uniqueMap := make(map[string]bool)
-	uns := slice.FilterMap(ts, func(idx int, src model.Task) (string, bool) {
-		if !uniqueMap[src.UserID] {
-			uniqueMap[src.UserID] = true
-			return src.UserID, true
+	// 1. 提取并去重 UserID
+	userIDs := slice.Map(ts, func(idx int, src model.Task) string {
+		return src.UserID
+	})
+	// 简单去重
+	uniqueUserIDs := make([]string, 0, len(userIDs))
+	for _, uid := range userIDs {
+		if !slice.Contains(uniqueUserIDs, uid) {
+			uniqueUserIDs = append(uniqueUserIDs, uid)
+		}
+	}
+
+	// 2. 获取用户 Map (允许部分失败或降级)
+	uMap, err := h.getUserMap(ctx, uniqueUserIDs)
+	if err != nil {
+		// 记录日志但不阻断，前端展示 ID 即可
+		// h.l.Warn("Failed to get user map", elog.FieldErr(err))
+		uMap = make(map[string]string)
+	}
+
+	// 3. 批量获取任务快照数据
+	taskIds := slice.Map(ts, func(idx int, src model.Task) int {
+		return src.TaskID
+	})
+	taskDataMap, err := h.svc.FindTaskFormsBatch(ctx, taskIds)
+	if err != nil {
+		// h.l.Warn("获取任务快照失败", elog.FieldErr(err))
+		taskDataMap = make(map[int][]domain.FormValue)
+	}
+
+	// 4. 组装返回结果
+	records := slice.Map(ts, func(idx int, src model.Task) TaskRecord {
+		userName := uMap[src.UserID]
+		if userName == "" {
+			userName = src.UserID
 		}
 
-		return src.UserID, false
+		return TaskRecord{
+			Nodename:     src.NodeName,
+			ApprovedBy:   userName,
+			IsCosigned:   src.IsCosigned,
+			Status:       src.Status,
+			Comment:      src.Comment,
+			IsFinished:   src.IsFinished,
+			FinishedTime: src.FinishedTime,
+			FormValues: slice.Map(taskDataMap[src.TaskID], func(idx int, src domain.FormValue) FormValue {
+				return FormValue{
+					Name:  src.Name,
+					Key:   src.Key,
+					Type:  src.Type,
+					Value: src.Value,
+				}
+			}),
+		}
 	})
-
-	uMap, err := h.getUserMap(ctx, uns)
-	if err != nil {
-		return systemErrorResult, err
-	}
 
 	return ginx.Result{
 		Data: RetrieveTaskRecords{
-			TaskRecords: slice.Map(ts, func(idx int, src model.Task) TaskRecord {
-				starter, ok := uMap[src.UserID]
-				if !ok {
-					starter = src.UserID
-				}
-				return TaskRecord{
-					Nodename:     src.NodeName,
-					ApprovedBy:   starter,
-					IsCosigned:   src.IsCosigned,
-					Status:       src.Status,
-					Comment:      src.Comment,
-					IsFinished:   src.IsFinished,
-					FinishedTime: src.FinishedTime,
-				}
-			}),
-			Total: total,
+			TaskRecords: records,
+			Total:       total,
 		},
 	}, nil
 }
@@ -469,8 +545,7 @@ func (h *Handler) Progress(ctx *gin.Context, req ProgressReq) (ginx.Result, erro
 	}
 
 	// 保存截图到文件
-	err = ioutil.WriteFile("logicflow.png", buf, 0644)
-	if err != nil {
+	if err = os.WriteFile("logicflow.png", buf, 0644); err != nil {
 		return ginx.Result{}, err
 	}
 

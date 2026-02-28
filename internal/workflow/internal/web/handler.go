@@ -1,12 +1,15 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"github.com/Duke1616/ecmdb/internal/engine"
+	"github.com/gotomicro/ego/core/elog"
 
 	"github.com/Duke1616/ecmdb/internal/workflow/internal/domain"
 	"github.com/Duke1616/ecmdb/internal/workflow/internal/service"
+	"github.com/Duke1616/ecmdb/internal/workflow/pkg/easyflow"
 
 	"github.com/Duke1616/ecmdb/pkg/ginx"
 	"github.com/ecodeclub/ekit/slice"
@@ -16,12 +19,14 @@ import (
 type Handler struct {
 	svc       service.Service
 	engineSvc engine.Service
+	logger    *elog.Component
 }
 
 func NewHandler(svc service.Service, engineSvc engine.Service) *Handler {
 	return &Handler{
 		svc:       svc,
 		engineSvc: engineSvc,
+		logger:    elog.DefaultLogger.With(elog.FieldComponentName("WorkflowHandler")),
 	}
 }
 
@@ -124,15 +129,51 @@ func (h *Handler) Delete(ctx *gin.Context, req DeleteReq) (ginx.Result, error) {
 }
 
 func (h *Handler) FindOrderGraph(ctx *gin.Context, req OrderGraphReq) (ginx.Result, error) {
-	flow, err := h.svc.Find(ctx, req.Id)
+	// 1. 获取流程实例详情，拿到对应的版本号
+	inst, err := h.engineSvc.GetInstanceByID(ctx, req.ProcessInstanceId)
+	if err != nil {
+		return systemErrorResult, err
+	}
+
+	// 2. 获取历史快照 (Version-Aware)
+	flow, err := h.svc.FindInstanceFlow(ctx, req.Id, inst.ProcID, inst.ProcVersion)
 	if err != nil {
 		return ginx.Result{}, err
 	}
 
-	//tasks, _, err := h.engineSvc.TaskRecord(ctx, req.ProcessInstanceId, 0, 100)
-	//if err != nil {
-	//	return systemErrorResult, err
-	//}
+	// 3. 获取任务记录，用于识别 status=5 的跳过分支
+	tasks, _, err := h.engineSvc.TaskRecord(ctx, req.ProcessInstanceId, 0, 1000)
+	if err != nil {
+		return systemErrorResult, err
+	}
+
+	// 构建 nodeID -> status 映射 (取最新状态)
+	nodeStatusMap := make(map[string]int)
+	for _, task := range tasks {
+		// 如果有多个任务，取最新的状态（通常按时间倒序或升序，简化处理直接覆盖）
+		nodeStatusMap[task.NodeID] = task.Status
+	}
+
+	// 4. 获取点亮的边
+	edgeMap, err := h.engineSvc.GetTraversedEdges(ctx, tasks, req.ProcessInstanceId, flow.ProcessId, req.Status)
+	if err != nil {
+		return systemErrorResult, err
+	}
+
+	// 5. 点亮边逻辑
+	edgesJSON, _ := json.Marshal(flow.FlowData.Edges)
+	var edges []easyflow.Edge
+	if err = json.Unmarshal(edgesJSON, &edges); err != nil {
+		return systemErrorResult, err
+	}
+
+	edges = easyflow.UpdateEdgeProperties(edges, edgeMap, nodeStatusMap)
+
+	// 将处理后的 edges 转回 map 结构
+	var newEdges []map[string]interface{}
+	newEdgesJSON, _ := json.Marshal(edges)
+	_ = json.Unmarshal(newEdgesJSON, &newEdges)
+	flow.FlowData.Edges = newEdges
 
 	return ginx.Result{
 		Data: RetrieveOrderGraph{

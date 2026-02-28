@@ -1,6 +1,9 @@
 package easyflow
 
-import "github.com/Bunny3th/easy-workflow/workflow/model"
+import (
+	"github.com/Bunny3th/easy-workflow/workflow/model"
+	"github.com/mitchellh/mapstructure"
+)
 
 type ProcessEngineConvert interface {
 	Deploy(workflow Workflow) (int, error)
@@ -65,17 +68,76 @@ type Edge struct {
 	Text         map[string]interface{}   `json:"text"`
 }
 
-// Node 节点定义
 type Node struct {
 	Type       string      `json:"type"`
 	Properties interface{} `json:"properties"`
 	ID         string      `json:"id"`
 }
 
+func ParseNodes(raw any) ([]Node, error) {
+	var nodes []Node
+
+	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
+		Result:  &nodes,
+		TagName: "json",
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if err = decoder.Decode(raw); err != nil {
+		return nil, err
+	}
+
+	return nodes, nil
+}
+
 type EdgeProperty struct {
 	Name       string `json:"name"`
 	Expression string `json:"expression"` // 表达式
 	IsPass     bool   `json:"is_pass"`    // 连线是否通过、为了绘制流程图走向使用
+}
+
+type FieldType string
+
+func (f FieldType) ToString() string {
+	return string(f)
+}
+
+const (
+	// FieldInput 单行文本
+	FieldInput FieldType = "input"
+	// FieldTextarea 多行文本
+	FieldTextarea FieldType = "textarea"
+	// FieldNumber 数字
+	FieldNumber FieldType = "number"
+	// FieldDate 日期
+	FieldDate FieldType = "date"
+	// FieldSelect 下拉选择
+	FieldSelect FieldType = "select"
+	// FieldMultiSelect 多项选择
+	FieldMultiSelect FieldType = "multi_select"
+	// FieldTips 提示选项
+	FieldTips FieldType = "tips"
+)
+
+type Option struct {
+	Label string `json:"label"` // 选项显示名
+	Value string `json:"value"` // 选项值
+}
+
+type Field struct {
+	Name     string            `json:"name"`     // 表单字段显示名
+	Key      string            `json:"key"`      // 表单字段键名（对应 Order Data Key）
+	Type     FieldType         `json:"type"`     // 字段类型：input, textarea, date, number...
+	Required bool              `json:"required"` // 是否必填
+	Options  []Option          `json:"options"`  // 选项列表（用于 select 等）
+	Props    map[string]string `json:"props"`    // 额外组件属性（如 placeholder）
+	Merge    bool              `json:"merge"`    // 如果 Merge 则在后续审批节点进行推送展示
+	Validate string            `json:"validate"` // 数据校验
+	Hidden   bool              `json:"hidden"`   // 字段需要，但是不展示，由系统补充
+	Value    string            `json:"value"`    // 数据值
+	ReadOnly bool              `json:"readonly"` // 只读字段，比如提示用户时候使用
 }
 
 type UserProperty struct {
@@ -85,6 +147,7 @@ type UserProperty struct {
 	TemplateField string   `json:"template_field"` // 模版字段
 	IsCosigned    bool     `json:"is_cosigned"`    // 是否会签
 	IsCC          bool     `json:"is_cc"`          // 是否抄送
+	Fields        []Field  `json:"fields"`         // 表单字段配置
 }
 
 type StartProperty struct {

@@ -25,6 +25,8 @@ func (h *Handler) PrivateRoutes(server *gin.Engine) {
 	g.POST("/group/create", ginx.WrapBody[CreateAttributeGroup](h.CreateAttributeGroup))
 	g.POST("/group/list", ginx.WrapBody[ListAttributeGroupReq](h.ListAttributeGroup))
 	g.POST("/group/ids", ginx.WrapBody[ListAttributeGroupByIdsReq](h.ListAttributeGroupByIds))
+	g.POST("/group/delete", ginx.WrapBody[DeleteAttributeGroupReq](h.DeleteAttributeGroup))
+	g.POST("/group/rename", ginx.WrapBody[RenameAttributeGroupReq](h.RenameAttributeGroup))
 
 	// 字段操作
 	g.POST("/create", ginx.WrapBody[CreateAttributeReq](h.CreateAttribute))
@@ -33,6 +35,10 @@ func (h *Handler) PrivateRoutes(server *gin.Engine) {
 	g.POST("/custom/field", ginx.WrapBody[CustomAttributeFieldColumnsReq](h.CustomAttributeFieldColumns))
 	g.POST("/delete", ginx.WrapBody[DeleteAttributeReq](h.DeleteAttribute))
 	g.POST("/update", ginx.WrapBody[UpdateAttributeReq](h.UpdateAttribute))
+
+	// 属性排序
+	g.POST("/sort", ginx.WrapBody[SortAttributeReq](h.Sort))
+	g.POST("/group/sort", ginx.WrapBody[SortAttributeGroupReq](h.SortAttributeGroup))
 }
 
 func (h *Handler) CreateAttribute(ctx *gin.Context, req CreateAttributeReq) (ginx.Result, error) {
@@ -70,38 +76,32 @@ func (h *Handler) ListAttributes(ctx *gin.Context, req ListAttributeReq) (ginx.R
 		return systemErrorResult, err
 	}
 
-	aps, err := h.svc.ListAttributePipeline(ctx, req.ModelUid)
+	pipelines, err := h.svc.ListAttributePipeline(ctx, req.ModelUid)
 	if err != nil {
 		return systemErrorResult, err
 	}
-	apsMap := make(map[int64]domain.AttributePipeline)
-	for _, g := range aps {
-		apsMap[g.GroupId] = g
+
+	pipelineMap := make(map[int64]domain.AttributePipeline, len(pipelines))
+	for _, p := range pipelines {
+		pipelineMap[p.GroupId] = p
 	}
 
-	attributeList := slice.Map(groups, func(idx int, src domain.AttributeGroup) AttributeList {
-		mb := AttributeList{}
-		val, ok := apsMap[src.ID]
-		if ok {
-			mb.GroupId = src.ID
-			mb.GroupName = src.Name
-			mb.Index = src.Index
-			mb.Expanded = true
-			mb.Total = val.Total
-			mb.Attributes = slice.Map(val.Attributes, func(idx int, src domain.Attribute) Attribute {
-				return toAttributeVo(src)
-			})
-
-			return mb
-		}
-
-		return AttributeList{
-			GroupId:   src.ID,
-			GroupName: src.Name,
+	attributeList := slice.Map(groups, func(idx int, group domain.AttributeGroup) AttributeList {
+		item := AttributeList{
+			GroupId:   group.ID,
+			GroupName: group.Name,
+			Index:     group.SortKey,
 			Expanded:  true,
-			Index:     src.Index,
-			Total:     0,
 		}
+
+		if p, ok := pipelineMap[group.ID]; ok {
+			item.Total = p.Total
+			item.Attributes = slice.Map(p.Attributes, func(_ int, attr domain.Attribute) Attribute {
+				return toAttributeVo(attr)
+			})
+		}
+
+		return item
 	})
 
 	return ginx.Result{
@@ -161,6 +161,27 @@ func (h *Handler) CreateAttributeGroup(ctx *gin.Context, req CreateAttributeGrou
 	}, nil
 }
 
+func (h *Handler) DeleteAttributeGroup(ctx *gin.Context, req DeleteAttributeGroupReq) (ginx.Result, error) {
+	count, err := h.svc.DeleteAttributeGroup(ctx, req.ID)
+	if err != nil {
+		return systemErrorResult, err
+	}
+	return ginx.Result{
+		Data: count,
+		Msg:  "删除属性分组成功",
+	}, nil
+}
+
+func (h *Handler) RenameAttributeGroup(ctx *gin.Context, req RenameAttributeGroupReq) (ginx.Result, error) {
+	_, err := h.svc.RenameAttributeGroup(ctx, req.ID, req.Name)
+	if err != nil {
+		return systemErrorResult, err
+	}
+	return ginx.Result{
+		Msg: "重命名属性分组成功",
+	}, nil
+}
+
 func (h *Handler) ListAttributeGroup(ctx *gin.Context, req ListAttributeGroupReq) (ginx.Result, error) {
 	return ginx.Result{}, nil
 }
@@ -184,7 +205,7 @@ func (h *Handler) toAttrGroupVo(src domain.AttributeGroup) AttributeGroup {
 	return AttributeGroup{
 		GroupName: src.Name,
 		GroupId:   src.ID,
-		Index:     src.Index,
+		Index:     src.SortKey,
 	}
 }
 
@@ -204,6 +225,27 @@ func (h *Handler) toAttrGroupDomain(req CreateAttributeGroup) domain.AttributeGr
 	return domain.AttributeGroup{
 		Name:     req.Name,
 		ModelUid: req.ModelUid,
-		Index:    req.Index,
 	}
+}
+
+// Sort 属性拖拽排序
+func (h *Handler) Sort(ctx *gin.Context, req SortAttributeReq) (ginx.Result, error) {
+	err := h.svc.Sort(ctx.Request.Context(), req.ID, req.TargetGroupID, req.TargetPosition)
+	if err != nil {
+		return systemErrorResult, err
+	}
+	return ginx.Result{
+		Msg: "排序成功",
+	}, nil
+}
+
+// SortAttributeGroup 属性组拖拽排序
+func (h *Handler) SortAttributeGroup(ctx *gin.Context, req SortAttributeGroupReq) (ginx.Result, error) {
+	err := h.svc.SortAttributeGroup(ctx.Request.Context(), req.ID, req.TargetPosition)
+	if err != nil {
+		return systemErrorResult, err
+	}
+	return ginx.Result{
+		Msg: "排序成功",
+	}, nil
 }

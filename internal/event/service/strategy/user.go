@@ -7,18 +7,18 @@ import (
 	"time"
 
 	"github.com/Bunny3th/easy-workflow/workflow/model"
-	notificationv1 "github.com/Duke1616/ecmdb/api/proto/gen/notification/v1"
+	notificationv1 "github.com/Duke1616/ecmdb/api/proto/gen/ealert/notification/v1"
 	"github.com/Duke1616/ecmdb/internal/department"
 	engineSvc "github.com/Duke1616/ecmdb/internal/engine"
-	"github.com/Duke1616/ecmdb/internal/event/domain"
-	"github.com/Duke1616/ecmdb/internal/event/service/sender"
+	"github.com/Duke1616/ecmdb/internal/event/errs"
 	"github.com/Duke1616/ecmdb/internal/order"
+	"github.com/Duke1616/ecmdb/internal/pkg/notification"
+	"github.com/Duke1616/ecmdb/internal/pkg/notification/sender"
 	"github.com/Duke1616/ecmdb/internal/pkg/rule"
 	templateSvc "github.com/Duke1616/ecmdb/internal/template"
 	"github.com/Duke1616/ecmdb/internal/user"
 	"github.com/Duke1616/ecmdb/internal/workflow"
 	"github.com/Duke1616/ecmdb/internal/workflow/pkg/easyflow"
-	"github.com/Duke1616/enotify/notify/feishu/card"
 	"github.com/ecodeclub/ekit/retry"
 	"github.com/ecodeclub/ekit/slice"
 	"github.com/gotomicro/ego/core/elog"
@@ -74,37 +74,37 @@ func (n *UserNotification) isGlobalNotify(wf workflow.Workflow, instanceId int) 
 	return true
 }
 
-func (n *UserNotification) Send(ctx context.Context, notification domain.StrategyInfo) (bool, error) {
+func (n *UserNotification) Send(ctx context.Context, info StrategyInfo) (notification.NotificationResponse, error) {
 	// 获取流程节点信息
-	nodes, err := unmarshal(notification.WfInfo)
+	nodes, err := unmarshal(info.WfInfo)
 	if err != nil {
-		return false, fmt.Errorf("解析流程信息失败: %w", err)
+		return notification.NewErrorResponse(string(errs.ErrorCodeParseFailed), err.Error()), fmt.Errorf("%w: %v", errs.ErrParseMessage, err)
 	}
 
 	// 获取当前节点属性
-	property, err := getProperty[easyflow.UserProperty](nodes, notification.CurrentNode.NodeID)
+	property, err := getProperty[easyflow.UserProperty](nodes, info.CurrentNode.NodeID)
 	if err != nil {
-		return false, fmt.Errorf("获取节点属性失败: %w", err)
+		return notification.NewErrorResponse(string(errs.ErrorCodeNodeNotConfigured), err.Error()), fmt.Errorf("%w: %v", errs.ErrNodeNotConfigured, err)
 	}
 
 	// 并行获取所需数据
-	data, err := n.fetchRequiredData(ctx, notification, nodes)
+	data, err := n.fetchRequiredData(ctx, info, nodes)
 	if err != nil {
-		return false, fmt.Errorf("获取组合数据失败: %w", err)
+		return notification.NewErrorResponse(string(errs.ErrorCodeFetchDataFailed), err.Error()), fmt.Errorf("%w: %v", errs.ErrFetchData, err)
 	}
 
 	// 为异步发送设置一个独立的超时 ctx，避免无限挂起
 	sendCtx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 
 	// 根据规则生成审批用户
-	if err = n.resolveRule(sendCtx, notification.InstanceId, property, data.startUser,
-		notification.OrderInfo, notification.CurrentNode); err != nil {
+	if err = n.resolveRule(sendCtx, info.InstanceId, property, data.startUser,
+		info.OrderInfo, info.CurrentNode); err != nil {
 		cancel() // 立即取消，因为发生了错误
 		n.logger.Error("解析规则失败",
 			elog.FieldErr(err),
-			elog.Int("instanceId", notification.InstanceId),
+			elog.Int("instanceId", info.InstanceId),
 			elog.String("rule", property.Rule.ToString()))
-		return false, fmt.Errorf("根据规则解析用户失败：%w", err)
+		return notification.NewErrorResponse(string(errs.ErrorCodeResolveRuleFailed), err.Error()), fmt.Errorf("%w: %v", errs.ErrResolveRule, err)
 	}
 
 	// 异步发送通知，将 cancel 函数传给异步任务
@@ -116,30 +116,30 @@ func (n *UserNotification) Send(ctx context.Context, notification domain.Strateg
 				n.logger.Error("异步发送通知发生panic", elog.Any("recover", r))
 			}
 		}()
-		n.asyncSendNotification(sendCtx, notification, property, data)
+		n.asyncSendNotification(sendCtx, info, property, data)
 	}()
 
-	return true, nil
+	return notification.NotificationResponse{}, nil
 }
 
-func (n *UserNotification) asyncSendNotification(ctx context.Context, notification domain.StrategyInfo,
+func (n *UserNotification) asyncSendNotification(ctx context.Context, info StrategyInfo,
 	property easyflow.UserProperty, data *notificationData) {
 	// 1. 获取任务信息（带重试）
-	tasks, err := n.fetchTasksWithRetry(ctx, notification)
+	tasks, err := n.fetchTasksWithRetry(ctx, info)
 	if err != nil {
 		n.logger.Error("获取任务信息失败",
 			elog.FieldErr(err),
-			elog.Int("instanceId", notification.InstanceId))
+			elog.Int("instanceId", info.InstanceId))
 		return
 	}
 
 	// 2. 生成消息数据（先生成默认的）
 	title := rule.GenerateTitle(data.startUser.DisplayName, data.tName)
-	template := FeishuTemplateApprovalName
+	template := LarkTemplateApprovalName
 
 	// 3. 判断是否是抄送情况，如果是，则修改模板和标题，且先执行自动通过
 	if property.IsCC {
-		template = FeishuTemplateCC
+		template = LarkTemplateCC
 		title = rule.GenerateCCTitle(data.startUser.DisplayName, data.tName)
 
 		go func() {
@@ -154,7 +154,7 @@ func (n *UserNotification) asyncSendNotification(ctx context.Context, notificati
 
 	// 4. 判断是否全局允许通知，若不允许则返回（确保自动通过已执行）
 	// 如果节点是抄送节点需要自动结束该节点，如果这块代码放到抄送逻辑前，会影响代码处理
-	if ok := n.isGlobalNotify(notification.WfInfo, notification.InstanceId); !ok {
+	if ok := n.isGlobalNotify(info.WfInfo, info.InstanceId); !ok {
 		return
 	}
 
@@ -166,8 +166,8 @@ func (n *UserNotification) asyncSendNotification(ctx context.Context, notificati
 	userMap := analyzeUsers(users)
 
 	// 6、如果消息来源是告警转工单，则通过告警模版发送消息
-	if notification.OrderInfo.Provide.IsAlert() {
-		if err = n.send(ctx, tasks, notification.OrderInfo, userMap); err != nil {
+	if info.OrderInfo.Provide.IsAlert() {
+		if err = n.send(ctx, tasks, info.OrderInfo, userMap); err != nil {
 			n.logger.Error("告警转工单，消息发送失败", elog.FieldErr(err))
 		}
 
@@ -175,28 +175,37 @@ func (n *UserNotification) asyncSendNotification(ctx context.Context, notificati
 	}
 
 	// 7、. 获取需要传递的信息字段
-	fields := rule.GetFields(data.rules, notification.OrderInfo.Provide.ToUint8(), notification.OrderInfo.Data)
+	ruleFields := rule.GetFields(data.rules, info.OrderInfo.Provide.ToUint8(), info.OrderInfo.Data)
+	fields := slice.Map(ruleFields, func(idx int, src rule.Field) notification.Field {
+		return notification.Field{
+			IsShort: src.IsShort,
+			Tag:     src.Tag,
+			Content: src.Content,
+		}
+	})
+
 	for field, value := range data.wantResult {
-		fields = append(fields, card.Field{
+		fields = append(fields, notification.Field{
 			IsShort: true,
 			Tag:     "lark_md",
 			Content: fmt.Sprintf(`**%s:**\n%v`, field, value),
 		})
 	}
 
-	ns := slice.Map(tasks, func(idx int, src model.Task) domain.Notification {
+	ns := slice.Map(tasks, func(idx int, src model.Task) notification.Notification {
 		receiver, _ := userMap[src.UserID]
-		return domain.Notification{
-			Channel:  domain.ChannelFeishuCard,
-			Receiver: receiver,
-			Template: domain.Template{
+		return notification.Notification{
+			Channel:    notification.ChannelLarkCard,
+			WorkFlowID: info.WfInfo.Id,
+			Receiver:   receiver,
+			Template: notification.Template{
 				Name:   template,
 				Title:  title,
 				Fields: fields,
-				Values: []card.Value{
+				Values: []notification.Value{
 					{
 						Key:   "order_id",
-						Value: notification.OrderInfo.Id,
+						Value: info.OrderInfo.Id,
 					},
 					{
 						Key:   "task_id",
@@ -204,6 +213,23 @@ func (n *UserNotification) asyncSendNotification(ctx context.Context, notificati
 					},
 				},
 				HideForm: false,
+				InputFields: slice.Map(property.Fields, func(idx int, src easyflow.Field) notification.InputField {
+					return notification.InputField{
+						Name:     src.Name,
+						Key:      src.Key,
+						Type:     notification.FieldType(src.Type),
+						Required: src.Required,
+						Value:    src.Value,
+						ReadOnly: src.ReadOnly,
+						Options: slice.Map(src.Options, func(idx int, src easyflow.Option) notification.InputOption {
+							return notification.InputOption{
+								Label: src.Label,
+								Value: src.Value,
+							}
+						}),
+						Props: src.Props,
+					}
+				}),
 			},
 		}
 	})
@@ -254,7 +280,7 @@ func (n *UserNotification) send(ctx context.Context, tasks []model.Task,
 }
 
 // 分解出的辅助方法
-func (n *UserNotification) fetchTasksWithRetry(ctx context.Context, notification domain.StrategyInfo) ([]model.Task, error) {
+func (n *UserNotification) fetchTasksWithRetry(ctx context.Context, notification StrategyInfo) ([]model.Task, error) {
 	strategy, err := retry.NewExponentialBackoffRetryStrategy(n.initialInterval, n.maxInterval, n.maxRetries)
 	if err != nil {
 		return nil, err
@@ -282,7 +308,7 @@ func (n *UserNotification) fetchTasksWithRetry(ctx context.Context, notification
 }
 
 // 提取的数据获取逻辑
-func (n *UserNotification) fetchRequiredData(ctx context.Context, notification domain.StrategyInfo,
+func (n *UserNotification) fetchRequiredData(ctx context.Context, info StrategyInfo,
 	nodes []easyflow.Node) (*notificationData, error) {
 	var data notificationData
 	errGroup, ctx := errgroup.WithContext(ctx)
@@ -290,21 +316,21 @@ func (n *UserNotification) fetchRequiredData(ctx context.Context, notification d
 	// 获取自动化任务执行结果
 	errGroup.Go(func() error {
 		var err error
-		data.wantResult, err = n.wantAllResult(ctx, notification.InstanceId, nodes)
+		data.wantResult, err = n.wantAllResult(ctx, info.InstanceId, nodes)
 		return err
 	})
 
 	// 解析配置
 	errGroup.Go(func() error {
 		var err error
-		data.rules, data.tName, err = n.getRules(ctx, notification.OrderInfo)
+		data.rules, data.tName, err = n.getRules(ctx, info.OrderInfo)
 		return err
 	})
 
 	// 获取工单创建用户
 	errGroup.Go(func() error {
 		var err error
-		data.startUser, err = n.userSvc.FindByUsername(ctx, notification.OrderInfo.CreateBy)
+		data.startUser, err = n.userSvc.FindByUsername(ctx, info.OrderInfo.CreateBy)
 		return err
 	})
 
@@ -354,7 +380,6 @@ func (n *UserNotification) ccPass(ctx context.Context, tasks []model.Task) {
 			)
 		}
 	}
-	return
 }
 
 // getUsers 获取需要通知的用户信息
@@ -494,7 +519,7 @@ func (n *UserNotification) resolveRule(ctx context.Context, instanceId int, user
 	case easyflow.FOUNDER:
 		currentNode.UserIDs = append(currentNode.UserIDs, startUser.Username)
 	case easyflow.APPOINT:
-		if currentNode.UserIDs == nil || len(currentNode.UserIDs) == 0 {
+		if len(currentNode.UserIDs) == 0 {
 			// TODO 后续处理、如果触发这条线路，应该做错误消息提醒
 			n.logger.Error("没有指定的审批人，系统将自动插入流程管理员用户，防止流程中断报错")
 		}

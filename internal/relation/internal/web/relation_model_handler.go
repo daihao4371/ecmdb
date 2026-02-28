@@ -1,6 +1,8 @@
 package web
 
 import (
+	"errors"
+
 	"github.com/Duke1616/ecmdb/internal/relation/internal/domain"
 	"github.com/Duke1616/ecmdb/internal/relation/internal/service"
 	"github.com/Duke1616/ecmdb/pkg/ginx"
@@ -26,7 +28,11 @@ func (h *RelationModelHandler) PrivateRoute(server *gin.Engine) {
 	// 查询模型拥有的所有关联信息
 	g.POST("/relation/list", ginx.WrapBody[ListModelRelationReq](h.ListModelUIDRelation))
 
+	// 删除模型关联关系
 	g.POST("/relation/delete", ginx.WrapBody[DeleteModelRelationReq](h.DeleteModelRelation))
+
+	// 更新模型关联关系
+	g.POST("/relation/update", ginx.WrapBody[UpdateModelRelationReq](h.UpdateModelRelation))
 }
 
 func (h *RelationModelHandler) CreateModelRelation(ctx *gin.Context, req CreateModelRelationReq) (ginx.Result, error) {
@@ -62,12 +68,42 @@ func (h *RelationModelHandler) ListModelUIDRelation(ctx *gin.Context, req ListMo
 func (h *RelationModelHandler) DeleteModelRelation(ctx *gin.Context, req DeleteModelRelationReq) (ginx.Result, error) {
 	id, err := h.svc.DeleteModelRelation(ctx, req.Id)
 	if err != nil {
+		if errors.Is(err, service.ErrDependency) {
+			return ginx.Result{
+				Code: 501001,
+				Msg:  err.Error(),
+			}, nil
+		}
 		return systemErrorResult, err
 	}
 
 	return ginx.Result{
 		Data: id,
 	}, nil
+}
+
+func (h *RelationModelHandler) UpdateModelRelation(ctx *gin.Context, req UpdateModelRelationReq) (ginx.Result, error) {
+	_, err := h.svc.UpdateModelRelation(ctx, toUpdateModelDomain(req))
+	if err != nil {
+		if errors.Is(err, service.ErrDependency) {
+			return ginx.Result{
+				Code: 501001,
+				Msg:  err.Error(),
+			}, nil
+		}
+		return systemErrorResult, err
+	}
+	return ginx.Result{Msg: "更新模型关联关系成功"}, nil
+}
+
+func toUpdateModelDomain(req UpdateModelRelationReq) domain.ModelRelation {
+	return domain.ModelRelation{
+		ID:              req.ID,
+		SourceModelUID:  req.SourceModelUID,
+		TargetModelUID:  req.TargetModelUID,
+		RelationTypeUID: req.RelationTypeUID,
+		Mapping:         req.Mapping,
+	}
 }
 
 func toModelDomain(req CreateModelRelationReq) domain.ModelRelation {

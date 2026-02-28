@@ -3,9 +3,13 @@
 package ioc
 
 import (
-	notificationv1 "github.com/Duke1616/ecmdb/api/proto/gen/notification/v1"
+	"time"
+
+	notificationv1 "github.com/Duke1616/ecmdb/api/proto/gen/ealert/notification/v1"
+	templatev1 "github.com/Duke1616/ecmdb/api/proto/gen/ealert/template/v1"
 	"github.com/Duke1616/ecmdb/internal/attribute"
 	"github.com/Duke1616/ecmdb/internal/codebook"
+	"github.com/Duke1616/ecmdb/internal/dataio"
 	"github.com/Duke1616/ecmdb/internal/department"
 	"github.com/Duke1616/ecmdb/internal/discovery"
 	"github.com/Duke1616/ecmdb/internal/endpoint"
@@ -30,17 +34,16 @@ import (
 	"github.com/Duke1616/ecmdb/internal/user"
 	"github.com/Duke1616/ecmdb/internal/worker"
 	"github.com/Duke1616/ecmdb/internal/workflow"
-	"github.com/Duke1616/ecmdb/pkg/grpcx/interceptors/jwt"
+	"github.com/Duke1616/ecmdb/pkg/storage"
+	grpcpkg "github.com/Duke1616/ework-runner/pkg/grpc"
+	"github.com/Duke1616/ework-runner/pkg/grpc/registry"
 	"github.com/google/wire"
 	"github.com/spf13/viper"
-	etcdv3 "go.etcd.io/etcd/client/v3"
-	"go.etcd.io/etcd/client/v3/naming/resolver"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 var BaseSet = wire.NewSet(InitMongoDB, InitMySQLDB, InitRedis, InitMinioClient, InitMQ,
-	InitRedisSearch, InitEtcdClient, InitWorkWx, InitLarkClient, InitModuleCrypto)
+	InitRedisSearch, InitEtcdClient, InitWorkWx, InitLarkClient, InitModuleCrypto, InitRegistry)
 
 func InitApp() (*App, error) {
 	wire.Build(wire.Struct(new(App), "*"),
@@ -48,6 +51,8 @@ func InitApp() (*App, error) {
 		InitSession,
 		InitCasbin,
 		InitLdapConfig,
+		storage.NewS3Storage,
+		InitEALERTGrpcClient,
 		InitNotificationServiceClient,
 		model.InitModule,
 		wire.FieldsOf(new(*model.Module), "Hdl"),
@@ -72,13 +77,13 @@ func InitApp() (*App, error) {
 		strategy.InitModule,
 		wire.FieldsOf(new(*strategy.Module), "Hdl"),
 		workflow.InitModule,
-		wire.FieldsOf(new(*workflow.Module), "Hdl"),
+		wire.FieldsOf(new(*workflow.Module), "Hdl", "Svc"),
 		engine.InitModule,
 		wire.FieldsOf(new(*engine.Module), "Hdl"),
 		event.InitModule,
 		wire.FieldsOf(new(*event.Module), "Event"),
 		task.InitModule,
-		wire.FieldsOf(new(*task.Module), "Hdl", "StartTaskJob", "PassProcessTaskJob"),
+		wire.FieldsOf(new(*task.Module), "Hdl", "StartTaskJob", "PassProcessTaskJob", "TaskExecutionSyncJob", "TaskRecoveryJob"),
 		policy.InitModule,
 		wire.FieldsOf(new(*policy.Module), "Hdl", "Svc", "RpcServer"),
 		menu.InitModule,
@@ -97,47 +102,56 @@ func InitApp() (*App, error) {
 		wire.FieldsOf(new(*discovery.Module), "Hdl"),
 		tools.InitModule,
 		terminal.InitModule,
+		dataio.InitModule,
+		wire.FieldsOf(new(*dataio.Module), "Hdl"),
+		InitTASKGrpcClient,
+		InitTaskServiceClient,
+		InitTaskExecutionServiceClient,
 		middleware.NewCheckPolicyMiddlewareBuilder,
 		middleware.NewCheckLoginMiddlewareBuilder,
 		initCronJobs,
 		InitWebServer,
 		InitGrpcServer,
-		InitGinMiddlewares)
+		InitGinMiddlewares,
+
+		// 消息通知
+		InitSender,
+	)
 	return new(App), nil
 }
 
-func InitNotificationServiceClient(etcdClient *etcdv3.Client) notificationv1.NotificationServiceClient {
-	type Config struct {
-		Target string `mapstructure:"target"`
-		Secure bool   `mapstructure:"secure"`
-		Key    string `mapstructure:"key"`
+// InitEALERTGrpcClient 初始化 EALERT gRPC 客户端
+func InitEALERTGrpcClient(reg registry.Registry) grpc.ClientConnInterface {
+	var cfg grpcpkg.ClientConfig
+	if err := viper.UnmarshalKey("grpc.client.ealert", &cfg); err != nil {
+		panic(err)
 	}
-	var cfg Config
-	err := viper.UnmarshalKey("grpc.client.ealert", &cfg)
+
+	// 通过 WaitForReady 控制，如果地址不通直接返回错误
+	cc, err := grpcpkg.NewClientConn(
+		reg,
+		grpcpkg.WithServiceName(cfg.Name),
+		grpcpkg.WithClientJWTAuth(cfg.AuthToken),
+		grpcpkg.WithDialOption(grpc.WithConnectParams(grpc.ConnectParams{
+			MinConnectTimeout: 3 * time.Second,
+		}),
+			grpc.WithDefaultCallOptions(
+				grpc.WaitForReady(false),
+			)),
+	)
 	if err != nil {
 		panic(err)
 	}
 
-	rs, err := resolver.NewBuilder(etcdClient)
-	if err != nil {
-		panic(err)
-	}
+	return cc
+}
 
-	// 创建 JWT 客户端拦截器
-	jwtInterceptor := jwt.NewClientInterceptorBuilder(cfg.Key)
-	opts := []grpc.DialOption{
-		grpc.WithResolvers(rs),
-		grpc.WithUnaryInterceptor(jwtInterceptor.UnaryClientInterceptor()),
-	}
-
-	if !cfg.Secure {
-		opts = append(opts, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	}
-
-	cc, err := grpc.NewClient(cfg.Target, opts...)
-	if err != nil {
-		panic(err)
-	}
-
+// InitNotificationServiceClient 初始化 notification 服务客户端
+func InitNotificationServiceClient(cc grpc.ClientConnInterface) notificationv1.NotificationServiceClient {
 	return notificationv1.NewNotificationServiceClient(cc)
+}
+
+// InitTemplateServiceClient 初始化 template 服务客户端
+func InitTemplateServiceClient(cc grpc.ClientConnInterface) templatev1.TemplateServiceClient {
+	return templatev1.NewTemplateServiceClient(cc)
 }

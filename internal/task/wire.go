@@ -4,19 +4,24 @@ package task
 
 import (
 	"context"
-	"fmt"
+	"sync"
 	"time"
 
+	executorv1 "github.com/Duke1616/ecmdb/api/proto/gen/etask/executor/v1"
+	taskv1 "github.com/Duke1616/ecmdb/api/proto/gen/etask/task/v1"
 	"github.com/Duke1616/ecmdb/internal/codebook"
 	"github.com/Duke1616/ecmdb/internal/discovery"
 	"github.com/Duke1616/ecmdb/internal/engine"
 	"github.com/Duke1616/ecmdb/internal/order"
+	"github.com/Duke1616/ecmdb/internal/pkg/notification/sender"
 	"github.com/Duke1616/ecmdb/internal/runner"
 	"github.com/Duke1616/ecmdb/internal/task/internal/event"
 	"github.com/Duke1616/ecmdb/internal/task/internal/job"
 	"github.com/Duke1616/ecmdb/internal/task/internal/repository"
 	"github.com/Duke1616/ecmdb/internal/task/internal/repository/dao"
 	"github.com/Duke1616/ecmdb/internal/task/internal/service"
+	"github.com/Duke1616/ecmdb/internal/task/internal/service/dispatch"
+	"github.com/Duke1616/ecmdb/internal/task/internal/service/scheduler"
 	"github.com/Duke1616/ecmdb/internal/task/internal/web"
 	"github.com/Duke1616/ecmdb/internal/user"
 	"github.com/Duke1616/ecmdb/internal/worker"
@@ -26,27 +31,28 @@ import (
 	"github.com/ecodeclub/mq-api"
 	"github.com/google/wire"
 	lark "github.com/larksuite/oapi-sdk-go/v3"
-	"github.com/spf13/viper"
 )
 
 var ProviderSet = wire.NewSet(
 	web.NewHandler,
-	service.NewExecService,
+	dispatch.NewTaskDispatcher,
 	service.NewService,
-	service.NewCronjob,
 	repository.NewTaskRepository,
-	dao.NewTaskDAO,
+	InitTaskDAO,
+	scheduler.NewScheduler,
 )
 
 func InitModule(q mq.MQ, db *mongox.Mongo, orderModule *order.Module, workflowModule *workflow.Module,
 	engineModule *engine.Module, codebookModule *codebook.Module, workerModule *worker.Module,
 	runnerModule *runner.Module, userModule *user.Module, discoveryModule *discovery.Module,
-	lark *lark.Client, crypto *cryptox.CryptoRegistry) (*Module, error) {
+	lark *lark.Client, crypto *cryptox.CryptoRegistry, sender sender.NotificationSender,
+	taskClient taskv1.TaskServiceClient, executorClient executorv1.TaskExecutionServiceClient) (*Module, error) {
 	wire.Build(
 		ProviderSet,
 		initStartTaskJob,
 		initPassProcessTaskJob,
-		initRecoveryTaskJob,
+		initTaskRecoveryJob,
+		initTaskExecutionSyncJob,
 		initConsumer,
 		InitCrypto,
 		wire.FieldsOf(new(*order.Module), "Svc"),
@@ -62,9 +68,25 @@ func InitModule(q mq.MQ, db *mongox.Mongo, orderModule *order.Module, workflowMo
 	return new(Module), nil
 }
 
+var daoOnce = sync.Once{}
+
+func InitCollectionOnce(db *mongox.Mongo) {
+	daoOnce.Do(func() {
+		err := dao.InitIndexes(db)
+		if err != nil {
+			panic(err)
+		}
+	})
+}
+
+func InitTaskDAO(db *mongox.Mongo) dao.TaskDAO {
+	InitCollectionOnce(db)
+	return dao.NewTaskDAO(db)
+}
+
 func initConsumer(svc service.Service, q mq.MQ, codebookSvc codebook.Service,
-	userSvc user.Service, lark *lark.Client) *event.ExecuteResultConsumer {
-	consumer, err := event.NewExecuteResultConsumer(q, svc, codebookSvc, userSvc, lark)
+	userSvc user.Service, sender sender.NotificationSender) *event.ExecuteResultConsumer {
+	consumer, err := event.NewExecuteResultConsumer(q, svc, codebookSvc, userSvc, sender)
 	if err != nil {
 		panic(err)
 	}
@@ -73,7 +95,7 @@ func initConsumer(svc service.Service, q mq.MQ, codebookSvc codebook.Service,
 	return consumer
 }
 
-func InitCrypto(reg *cryptox.CryptoRegistry) cryptox.Crypto[string] {
+func InitCrypto(reg *cryptox.CryptoRegistry) cryptox.Crypto {
 	return reg.Runner
 }
 
@@ -85,28 +107,9 @@ func initStartTaskJob(svc service.Service) *StartTaskJob {
 	return job.NewStartTaskJob(svc, limit, initialInterval, maxInterval, maxRetries)
 }
 
-func initRecoveryTaskJob(svc service.Service, execSvc service.ExecService, jobSvc service.Cronjob) *RecoveryTaskJob {
+func initTaskRecoveryJob(svc service.Service) *TaskRecoveryJob {
 	limit := int64(100)
-	recovery := job.NewRecoveryTaskJob(svc, execSvc, jobSvc, limit)
-
-	type Config struct {
-		Enabled bool `mapstructure:"enabled"`
-	}
-
-	var cfg Config
-	if err := viper.UnmarshalKey("cronjob", &cfg); err != nil {
-		panic(fmt.Errorf("unable to decode into structure: %v", err))
-	}
-
-	if !cfg.Enabled {
-		return recovery
-	}
-
-	go func() {
-		_ = recovery.Run(context.Background())
-	}()
-
-	return nil
+	return job.NewTaskRecoveryJob(svc, limit)
 }
 
 func initPassProcessTaskJob(svc service.Service, engineSvc engine.Service) *PassProcessTaskJob {
@@ -114,4 +117,9 @@ func initPassProcessTaskJob(svc service.Service, engineSvc engine.Service) *Pass
 	seconds := int64(10)
 	limit := int64(100)
 	return job.NewPassProcessTaskJob(svc, engineSvc, minutes, seconds, limit)
+}
+
+func initTaskExecutionSyncJob(svc service.Service, engineSvc engine.Service, executorSvc executorv1.TaskExecutionServiceClient) *TaskExecutionSyncJob {
+	limit := int64(100)
+	return job.NewTaskExecutionSyncJob(svc, executorSvc, limit)
 }

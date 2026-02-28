@@ -1,19 +1,35 @@
 package tools
 
-func ToMapBS[Ele any, Key comparable, Val any](elements []Ele, fn func(element Ele) (Key, Val)) map[Key]Val {
-	resultMap := make(map[Key]Val)
-	for _, element := range elements {
-		k, v := fn(element)
-		resultMap[k] = v
+import "github.com/mitchellh/mapstructure"
+
+func UniqueBy[T any, K comparable](items []T, keyFunc func(T) K) []T {
+	seen := make(map[K]struct{}, len(items))
+	var result []T
+	for _, item := range items {
+		key := keyFunc(item)
+		if _, exists := seen[key]; !exists {
+			seen[key] = struct{}{}
+			result = append(result, item)
+		}
 	}
-	return resultMap
+	return result
 }
 
-func ToMapS[Ele any, Key comparable](elements []Ele, fn func(element Ele) Key) map[Key][]Ele {
-	resultMap := make(map[Key][]Ele)
-	for _, element := range elements {
-		key := fn(element)
-		resultMap[key] = append(resultMap[key], element)
+func ConvertSlice[S any, D any](source []S) ([]D, error) {
+	var result []D
+
+	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
+		Result:           &result,
+		TagName:          "json",
+		WeaklyTypedInput: true,
+	})
+	if err != nil {
+		return nil, err
 	}
-	return resultMap
+
+	if err = decoder.Decode(source); err != nil {
+		return nil, err
+	}
+
+	return result, nil
 }
